@@ -154,6 +154,8 @@ describe('accounts', () => {
     await boot({ routes: { 'POST register': session({ user: 'Ronovo' }) } });
     click(button('Create account', $('.tabs')));
     expect($('.field-hint').textContent).toContain('3 to 20 letters');
+    expect(byText(document, '.field-hint', 'reset your password').textContent)
+      .toBe('You need this answer to reset your password. It can be made up, as long as you remember it.');
     fill('Username', 'Ronovo');
     fill('Password', 'hunter22');
     fill('Security question', 'City?');
@@ -202,6 +204,16 @@ describe('accounts', () => {
     click(button('Log in as Gambler'));
     vi.unstubAllGlobals();
     expect(browser.href).toBe('/sso/login');
+  });
+
+  it('shows why a portfolio login failed, once, and tidies the address', async () => {
+    await boot({ hash: '?sso_error=Your+portfolio+login+expired.+Try+again.#/lobby', portfolio: true,
+      portfolio_url: 'http://portfolio.test', routes: { 'GET http://portfolio.test/sso/me': {} } });
+    expect($('.error-text').textContent).toBe('Your portfolio login expired. Try again.');
+    expect(location.search).toBe('');
+    expect(location.hash).toBe('#/lobby');
+    click(button('Create account', $('.tabs')));
+    expect($('.error-text').textContent).toBe('');
   });
 
   it.each([

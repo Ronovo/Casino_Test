@@ -9,7 +9,7 @@ import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 from flask import Flask, Response, g, redirect, request, send_from_directory
 from ronovo_portfolio_auth import portfolio_sso
@@ -33,6 +33,7 @@ MIME_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=ut
 COOKIE_NAME = "casino_login"
 SSO_STATE_COOKIE = "casino_sso_state"
 SSO_STATE_SECONDS = 600
+SSO_ERROR_PARAM = "sso_error"
 PORTFOLIO_PENDING_COOKIE = "casino_portfolio_pending"
 MAX_BODY_BYTES = 64 * 1024
 MAX_DRAIN_BYTES = 1024 * 1024
@@ -173,10 +174,10 @@ class CasinoApp:
         chooses one. Raises ApiError for a bad callback."""
         state = form.get("state", "")
         if not expected_state or not secrets.compare_digest(expected_state.encode(), state.encode()):
-            raise ApiError(400, "Invalid portfolio login.")
+            raise ApiError(400, portfolio_sso.LOGIN_MESSAGES[portfolio_sso.LOGIN_EXPIRED])
         account = portfolio_sso.verify(form.get("token", ""), "casino")
         if account is None:
-            raise ApiError(400, "Invalid portfolio login.")
+            raise ApiError(400, portfolio_sso.LOGIN_MESSAGES[portfolio_sso.LOGIN_INVALID])
         user = self.db.get_portfolio_user(account["sub"])
         if user is None:
             return Reply({}, pending=self.accounts.hold_portfolio_login(account["sub"], account["username"]))
@@ -325,7 +326,7 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
             reply = casino.portfolio_callback(form, request.cookies.get(SSO_STATE_COOKIE),
                                               request.cookies.get(COOKIE_NAME))
         except ApiError as error:
-            return json_response({"error": error.message}, error.status)
+            return set_state_cookie(redirect("/?" + urlencode({SSO_ERROR_PARAM: error.message}), 303), "")
         return set_reply_cookies(set_state_cookie(redirect("/", 303), ""), reply)
 
     @app.get("/coverage/", defaults={"path": ""})

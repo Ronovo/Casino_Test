@@ -3,7 +3,7 @@ import os
 import time
 import unittest
 from unittest import mock
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, urlencode, urlsplit
 
 import jwt
 from cryptography.hazmat.primitives.asymmetric import rsa
@@ -18,6 +18,8 @@ from Tests.helpers import SECURITY_BODY, Browser, DatabaseTestCase, serve_in_bac
 KEY = rsa.generate_private_key(public_exponent=65537, key_size=2048)
 PUBLIC_KEY = base64.b64encode(KEY.public_key().public_bytes(Encoding.DER, PublicFormat.SubjectPublicKeyInfo)).decode()
 PORTFOLIO_ENV = {"PORTFOLIO_SSO_URL": "http://portfolio.test", "PORTFOLIO_SSO_PUBLIC_KEY": PUBLIC_KEY}
+EXPIRED = "Your portfolio login expired. Try again."
+REJECTED = "That portfolio login didn't check out. Try again."
 
 
 def issue(sub, aud="casino", expires_in=300):
@@ -36,9 +38,11 @@ class PortfolioBrowser(Browser):
         assert query["app"] == ["casino"] and query["return"] == [self.base + "/sso/callback"]
         return query["state"][0]
 
+    def callback(self, state, token):
+        return self.request("/sso/callback", "POST", form={"state": state, "token": token})
+
     def portfolio_login(self, sub, token=None):
-        state = self.start_portfolio_login()
-        return self.request("/sso/callback", "POST", form={"state": state, "token": token or issue(sub)})[0]
+        return self.callback(self.start_portfolio_login(), token or issue(sub))[0]
 
 
 class PortfolioLoginTests(DatabaseTestCase):
@@ -129,15 +133,34 @@ class PortfolioLoginTests(DatabaseTestCase):
         _, headers, _ = PortfolioBrowser(self.base).request("/")
         self.assertIn("connect-src 'self' http://portfolio.test;", headers["Content-Security-Policy"])
 
-    def test_bad_callbacks_are_refused(self):
+    def assert_refused(self, response, message):
+        status, headers, _ = response
+        self.assertEqual(status, 303)
+        self.assertEqual(headers["Location"], "/?" + urlencode({"sso_error": message}))
+        self.assertIn("casino_sso_state=; Expires=", "".join(headers.get_all("Set-Cookie")))
+
+    def test_a_callback_with_the_wrong_state_is_refused(self):
         browser = PortfolioBrowser(self.base)
         browser.start_portfolio_login()
-        self.assertEqual(browser.request("/sso/callback", "POST", form={"state": "wrong", "token": issue("1")})[0], 400)
-        self.assertEqual(browser.portfolio_login("1", issue("1", aud="space-online")), 400)
-        self.assertEqual(browser.portfolio_login("1", issue("1", expires_in=-10)), 400)
+        self.assert_refused(browser.callback("wrong", issue("1")), EXPIRED)
         session = self.session(browser)
         self.assertIsNone(session["user"])
         self.assertIsNone(session["portfolio_pending"])
+
+    def test_a_callback_without_the_state_cookie_is_refused(self):
+        self.assert_refused(PortfolioBrowser(self.base).callback("anything", issue("1")), EXPIRED)
+
+    def test_a_callback_with_a_bad_token_is_refused(self):
+        browser = PortfolioBrowser(self.base)
+        self.assert_refused(browser.callback(browser.start_portfolio_login(), issue("1", aud="space-online")), REJECTED)
+        self.assert_refused(browser.callback(browser.start_portfolio_login(), issue("1", expires_in=-10)), REJECTED)
+        self.assertIsNone(self.session(browser)["portfolio_pending"])
+
+    def test_a_refused_callback_forgets_the_state(self):
+        browser = PortfolioBrowser(self.base)
+        state = browser.start_portfolio_login()
+        self.assert_refused(browser.callback(state, "not-a-token"), REJECTED)
+        self.assert_refused(browser.callback(state, issue("1")), EXPIRED)
 
 
 class PortfolioOffTests(DatabaseTestCase):

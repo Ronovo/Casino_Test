@@ -146,16 +146,21 @@ function securityFields() {
   const fields = [
     h('div', { class: 'field' }, h('label', null, 'Security question'), question),
     h('div', { class: 'field' }, h('label', null, 'Answer'), answer),
-    h('p', { class: 'muted field-hint' }, 'You need this answer to reset your password.'),
+    h('p', { class: 'muted field-hint' },
+      'You need this answer to reset your password. It can be made up, as long as you remember it.'),
   ];
   return { question, answer, fields };
 }
+
+let ssoError = new URLSearchParams(location.search).get('sso_error') || '';
+if (ssoError) history.replaceState(null, '', location.pathname + location.hash);
 
 function authScreen(mode = 'login', notice = '') {
   const username = h('input', { autocomplete: 'username', maxLength: 20 });
   const password = h('input', { type: 'password', autocomplete: mode === 'login' ? 'current-password' : 'new-password' });
   const security = securityFields();
-  const error = h('div', { class: 'error-text' });
+  const error = h('div', { class: 'error-text' }, ssoError);
+  ssoError = '';
   const submit = async (event) => {
     event.preventDefault();
     try {
