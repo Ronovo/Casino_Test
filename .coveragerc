@@ -1,5 +1,6 @@
 [run]
 branch = True
+dynamic_context = test_function
 source =
     casino
     main
@@ -17,3 +18,4 @@ title = Python server coverage
 extra_css = coverage-index/coverage-py.css
 skip_covered = False
 skip_empty = True
+show_contexts = True
