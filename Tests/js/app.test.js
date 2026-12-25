@@ -50,7 +50,8 @@ afterEach(async () => {
 
 function session(overrides = {}) {
   return { app: "Ronovo's Casino", user: null, characters: [], character: null, portfolio: false,
-    portfolio_url: null, portfolio_pending: null, questions: ['Pet?', 'City?'], chip_values: CHIP_VALUES,
+    portfolio_url: null, portfolio_pending: null, questions: ['Pet?', 'City?'], username_rule: 'Username rule.', password_rule: 'Password rule',
+    chip_values: CHIP_VALUES,
     difficulties: [{ key: 'Easy', label: 'Easy - 10,000 credits' }, { key: 'Medium', label: 'Medium - 1,000 credits' }],
     ...overrides };
 }
@@ -153,7 +154,7 @@ describe('accounts', () => {
   it('registers with a security question', async () => {
     await boot({ routes: { 'POST register': session({ user: 'Ronovo' }) } });
     click(button('Create account', $('.tabs')));
-    expect($('.field-hint').textContent).toContain('3 to 20 letters');
+    expect($('.field-hint').textContent).toBe('Username rule. Password rule');
     expect(byText(document, '.field-hint', 'reset your password').textContent)
       .toBe('You need this answer to reset your password. It can be made up, as long as you remember it.');
     fill('Username', 'Ronovo');
@@ -172,6 +173,7 @@ describe('accounts', () => {
     fill('Username', 'Ronovo');
     await submit();
     expect($('form p').textContent).toBe('Pet?');
+    expect($('.field-hint').textContent).toBe('Password rule');
     expect(byText(document, '.field', 'Username').querySelector('input').readOnly).toBe(true);
     fill('Answer', 'Rex');
     fill('New password', 'newpass1');

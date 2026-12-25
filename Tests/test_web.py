@@ -10,11 +10,10 @@ from pathlib import Path
 from unittest import mock
 from urllib.parse import urlsplit
 
-from flask import Response
+from ronovo_portfolio_auth.accounts import PASSWORD_RULE, USERNAME_RULE, AccountError
 
 import main
-from casino.accounts import (MAX_CHARACTERS, REGISTRATION_WINDOW_SECONDS, AccountError, Accounts, hash_password,
-                             verify_password)
+from casino.accounts import MAX_CHARACTERS, Accounts
 from casino.cashier import break_chips, color_up
 from casino.config import TABLES_DIR
 from casino.engine.chips import Chips
@@ -22,8 +21,8 @@ from casino.engine.wallet import Wallet
 from casino.games import load_games
 from casino.web.floor import ApiError
 from casino.web.server import (MAX_BODY_BYTES, CasinoApp, create_app, lan_address, make_server, open_casino,
-                               parse_json_body, serve, set_cookie, static_file)
-from Tests.helpers import (SECURITY, SECURITY_BODY, AppTestCase, Browser, DatabaseTestCase, login,
+                               parse_json_body, serve, static_file)
+from Tests.helpers import (COOKIE, PASSWORD, SECURITY_BODY, AppTestCase, Browser, DatabaseTestCase,
                            serve_in_background)
 
 
@@ -48,123 +47,51 @@ class AccountTests(DatabaseTestCase):
         super().setUp()
         self.accounts = Accounts(self.db)
 
-    def test_password_hashes_are_salted_and_verifiable(self):
-        first, second = hash_password("hunter22"), hash_password("hunter22")
-        self.assertNotEqual(first, second)
-        self.assertTrue(verify_password("hunter22", first))
-        self.assertFalse(verify_password("hunter23", first))
-        self.assertFalse(verify_password("hunter22", "not a hash"))
-
-    def test_register_login_and_logout(self):
-        self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        token = login(self.accounts, "ronovo", "hunter22")
-        user, character = self.accounts.resolve(token)
-        self.assertEqual(user.username, "Ronovo")
-        self.assertIsNone(character)
-        self.accounts.logout(token)
-        self.assertIsNone(self.accounts.resolve(token))
-        self.assertIsNone(self.accounts.resolve("made-up-token"))
-        self.assertIsNone(self.accounts.resolve(None))
-
-    def test_registration_rules(self):
-        self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        for username, password in (("RONOVO", "hunter22"), ("ab", "hunter22"), ("bad name", "hunter22"),
-                                   ("<script>", "hunter22"), ("Fine_Name", "short"), ("Fine_Name", "x" * 129),
-                                   (None, "hunter22"), ("Fine_Name", None), (["a"], {"b": 1})):
-            with self.subTest(username=username), self.assertRaises(AccountError):
-                self.accounts.register(username, password, *SECURITY)
-
-    def test_wrong_passwords_lock_the_account_for_a_while(self):
-        self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        for _ in range(5):
-            with self.assertRaisesRegex(AccountError, "Wrong username or password"):
-                login(self.accounts, "Ronovo", "nope")
-        with self.assertRaisesRegex(AccountError, "Too many wrong passwords"):
-            login(self.accounts, "Ronovo", "hunter22")
-
-    def test_unknown_user_gets_the_same_error_as_a_wrong_password(self):
-        with self.assertRaisesRegex(AccountError, "Wrong username or password"):
-            login(self.accounts, "Nobody", "")
-        with self.assertRaisesRegex(AccountError, "Wrong username or password"):
-            self.accounts.authenticate(["Nobody"], "")
-
     def test_characters_belong_to_their_account(self):
-        owner = self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        other = self.accounts.register("Rival", "hunter22", *SECURITY)
-        token, other_token = login(self.accounts, "Ronovo", "hunter22"), login(self.accounts, "Rival", "hunter22")
-        character = self.accounts.create_character(owner, "  High   Roller ", "Hard")
+        character = self.accounts.create_character(self.owner, "  High   Roller ", "Hard")
         self.assertEqual(character.name, "High Roller")
         self.assertEqual(self.db.load_chips(character.id).total, 100)
+        self.assertEqual(self.accounts.character(self.owner, character.id), character)
+        other = self.accounts.create_linked("7", "Rival")
         with self.assertRaisesRegex(AccountError, "already taken"):
             self.accounts.create_character(other, "High Roller", "Easy")
-        with self.assertRaisesRegex(AccountError, "isn't on your account"):
-            self.accounts.select_character(other_token, other, character.id)
-        self.accounts.select_character(token, owner, character.id)
-        self.assertEqual(self.accounts.resolve(token)[1].id, character.id)
+        self.assertIsNone(self.accounts.character(other, character.id))
         self.assertEqual(self.db.list_characters(other.id), [])
 
     def test_character_creation_rules(self):
-        user = self.accounts.register("Ronovo", "hunter22", *SECURITY)
         for name, difficulty in (("", "Easy"), ("   ", "Easy"), ("x" * 31, "Easy"), ("Fine", "Impossible"),
                                  (None, "Easy"), ("Fine", None), (5, ["Easy"])):
             with self.subTest(name=name, difficulty=difficulty), self.assertRaises(AccountError):
-                self.accounts.create_character(user, name, difficulty)
-
-    def test_registrations_are_limited(self):
-        self.accounts.max_registrations = 1
-        self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        with self.assertRaisesRegex(AccountError, "Too many new accounts"):
-            self.accounts.register("Rival", "hunter22", *SECURITY)
-
-    def test_the_registration_limit_is_a_rolling_window(self):
-        self.accounts.max_registrations = 1
-        with mock.patch("casino.accounts.time.monotonic", return_value=1000.0):
-            self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        with mock.patch("casino.accounts.time.monotonic", return_value=1000.0 + REGISTRATION_WINDOW_SECONDS):
-            self.accounts.register("Rival", "hunter22", *SECURITY)
-
-    def test_a_taken_username_does_not_use_up_the_registration_limit(self):
-        self.accounts.max_registrations = 2
-        self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        with self.assertRaisesRegex(AccountError, "already taken"):
-            self.accounts.register("ronovo", "hunter22", *SECURITY)
-        self.accounts.register("Rival", "hunter22", *SECURITY)
+                self.accounts.create_character(self.owner, name, difficulty)
 
     def test_an_account_holds_a_limited_number_of_characters(self):
-        user = self.accounts.register("Ronovo", "hunter22", *SECURITY)
         for n in range(MAX_CHARACTERS):
-            self.accounts.create_character(user, f"Character {n}", "Easy")
+            self.accounts.create_character(self.owner, f"Character {n}", "Easy")
         with self.assertRaisesRegex(AccountError, f"can hold {MAX_CHARACTERS}"):
-            self.accounts.create_character(user, "One Too Many", "Easy")
-
-    def test_a_portfolio_account_links_to_only_one_casino_account(self):
-        self.accounts.portfolio_user("1", "player1")
-        other = self.accounts.register("Ronovo", "hunter22", *SECURITY)
-        with self.assertRaisesRegex(AccountError, "already linked to another casino account"):
-            self.accounts.link_portfolio(other, "1")
-
-    def test_portfolio_names_stay_twenty_characters_with_a_number_added(self):
-        for n in range(1, 11):
-            self.db.create_user("player" + ("" if n == 1 else str(n)), "unused")
-        self.assertEqual(self.accounts.portfolio_user("7", "player").username, "player11")
-        long_name = "x" * 20
-        self.db.create_user(long_name, "unused")
-        for n in range(2, 11):
-            self.db.create_user(f"{long_name[:20 - len(str(n))]}{n}", "unused")
-        self.assertEqual(self.accounts.portfolio_user("8", long_name).username, f"{long_name[:18]}11")
+            self.accounts.create_character(self.owner, "One Too Many", "Easy")
 
 
 class FloorTests(AppTestCase):
+    def crash(self, path, data=None, method="POST", browser=None):
+        """A request the server fails on part way, which the player sees as a plain 500."""
+        with mock.patch("casino.web.server.traceback.print_exc") as printed:
+            self.call(method, path, data, browser, status=500)
+        printed.assert_called_once()
+
     def test_session_lists_the_account_and_its_characters(self):
         body = self.call("GET", "session")
         self.assertEqual(body["user"], "Ronovo")
         self.assertEqual([(c["name"], c["credits"]) for c in body["characters"]], [("Ronovo Ronove", 1000)])
         self.assertEqual(body["character"], body["characters"][0]["id"])
-        self.assertIsNone(self.call("GET", "session", token=None)["user"])
+        visitor = self.call("GET", "session", browser=self.visitor())
+        self.assertIsNone(visitor["user"])
+        self.assertEqual((visitor["username_rule"], visitor["password_rule"]), (USERNAME_RULE, PASSWORD_RULE))
 
     def test_everything_but_login_needs_an_account_and_a_character(self):
-        self.call("GET", "lobby", token=None, status=401)
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}}, token="forged", status=401)
+        self.call("GET", "lobby", browser=self.visitor(), status=401)
+        forger = self.visitor()
+        forger.set_cookie(COOKIE, "forged")
+        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}}, forger, status=401)
         self.call("POST", "characters/select", {"id": None})
         self.call("GET", "lobby", status=409)
 
@@ -177,8 +104,8 @@ class FloorTests(AppTestCase):
     def test_a_round_that_fails_part_way_keeps_the_chips(self):
         self.stack(["10S", "9C", "6H", "7D", "10C"])
         failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing, self.assertRaises(RuntimeError):
-            self.app.dispatch("POST", "tables/blackjack/start", {"bets": {"bet": 10}}, self.token)
+        with failing:
+            self.crash("tables/blackjack/start", {"bets": {"bet": 10}})
         self.assertEqual(self.seat().session.wallet.total, 1000)
         self.assertEqual(self.db.load_chips(self.seat().session.character.id).total, 1000)
         self.assertFalse(self.call("GET", "lobby")["tables"][0]["in_progress"])
@@ -187,8 +114,8 @@ class FloorTests(AppTestCase):
         self.stack(["10S", "9C", "6H", "7D", "10C"])
         self.call("POST", "tables/blackjack/start", {"bets": {"bet": 100}})
         failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing, self.assertRaises(RuntimeError):
-            self.app.dispatch("POST", "tables/blackjack/act", {"action": "stand"}, self.token)
+        with failing:
+            self.crash("tables/blackjack/act", {"action": "stand"})
         body = self.call("GET", "lobby")
         self.assertEqual(body["player"]["credits"], 1000)
         self.assertIn("100 cr", body["notices"][0])
@@ -197,7 +124,7 @@ class FloorTests(AppTestCase):
         self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
         self.assertEqual(self.call("POST", "tables/blackjack/act", {"action": "stand"})["player"]["credits"],
                          1010)
-        restarted = CasinoApp(self.db, self.games).dispatch("GET", "lobby", {}, self.token).body
+        restarted = self.call("GET", "lobby", browser=self.restarted())
         self.assertEqual((restarted["player"]["credits"], restarted["notices"]), (1010, []))
 
     def test_an_interrupted_round_does_not_refund_a_lost_insurance_bet(self):
@@ -205,8 +132,8 @@ class FloorTests(AppTestCase):
         self.call("POST", "tables/blackjack/start", {"bets": {"bet": 100}})
         self.assertEqual(self.call("POST", "tables/blackjack/act", {"action": "insurance"})["player"]["credits"], 850)
         failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing, self.assertRaises(RuntimeError):
-            self.app.dispatch("POST", "tables/blackjack/act", {"action": "stand"}, self.token)
+        with failing:
+            self.crash("tables/blackjack/act", {"action": "stand"})
         body = self.call("GET", "lobby")
         self.assertEqual(body["player"]["credits"], 950)
         self.assertIn("100 cr", body["notices"][0])
@@ -222,13 +149,13 @@ class FloorTests(AppTestCase):
             deposit(wallet, amount)
             raise RuntimeError("disk full")
 
-        restarted = CasinoApp(self.db, self.games)
-        with mock.patch.object(Wallet, "deposit", deposit_then_fail), self.assertRaises(RuntimeError):
-            restarted.dispatch("GET", "lobby", {}, self.token)
-        body = restarted.dispatch("GET", "lobby", {}, self.token).body
+        restarted = self.restarted()
+        with mock.patch.object(Wallet, "deposit", deposit_then_fail):
+            self.crash("lobby", method="GET", browser=restarted)
+        body = self.call("GET", "lobby", browser=restarted)
         self.assertEqual(body["player"]["credits"], 1000)
         self.assertIn("20 cr", body["notices"][0])
-        again = CasinoApp(self.db, self.games).dispatch("GET", "lobby", {}, self.token).body
+        again = self.call("GET", "lobby", browser=self.restarted())
         self.assertEqual((again["player"]["credits"], again["notices"]), (1000, []))
 
     def test_blackjack_round_over_the_api(self):
@@ -268,8 +195,8 @@ class FloorTests(AppTestCase):
                            ("cashier", {"action": "break", "color": "Black", "into": "Red", "count": 99}),
                            ("cashier", {"action": "color_up", "into": "Orange", "count": 5})):
             with self.subTest(path=path, data=data):
-                reply = self.app.dispatch("POST", path, data, self.token)
-                self.assertIn(reply.status, (400, 404), reply.body)
+                reply = self.player.post(f"/api/{path}", json=data)
+                self.assertIn(reply.status_code, (400, 404), reply.get_json())
         self.assertEqual(self.seat().session.wallet.total, 1000)
 
     def test_cashier_exchanges_keep_the_total(self):
@@ -325,10 +252,10 @@ class FloorTests(AppTestCase):
         rival = self.signup("Rival", "Rival Player", "Easy")
         self.stack(["10S", "9C", "6H", "7D", "10C"])
         self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.call("POST", "tables/blackjack/act", {"action": "stand"}, token=rival, status=409)
-        mine = self.call("GET", "session")["characters"][0]["id"]
-        self.call("POST", "characters/select", {"id": mine}, token=rival, status=400)
-        self.assertEqual(self.call("GET", "lobby", token=rival)["player"]["credits"], 10_000)
+        self.call("POST", "tables/blackjack/act", {"action": "stand"}, browser=rival, status=409)
+        refused = self.call("POST", "characters/select", {"id": self.character_id}, browser=rival, status=400)
+        self.assertEqual(refused["error"], "That character isn't on your account.")
+        self.assertEqual(self.call("GET", "lobby", browser=rival)["player"]["credits"], 10_000)
 
     def test_stake_is_refunded_when_the_server_restarts_mid_round(self):
         self.stack(["8S", "9C", "8H", "7D", "3C", "10D"])
@@ -336,11 +263,10 @@ class FloorTests(AppTestCase):
         self.call("POST", "tables/blackjack/act", {"action": "split"})
         self.assertEqual(self.seat().session.wallet.total, 980)
 
-        restarted = CasinoApp(self.db, self.games)
-        body = restarted.dispatch("GET", "lobby", {}, self.token).body
+        body = self.call("GET", "lobby", browser=self.restarted())
         self.assertEqual(body["player"]["credits"], 1000)
         self.assertIn("20 cr", body["notices"][0])
-        self.assertEqual(CasinoApp(self.db, self.games).dispatch("GET", "lobby", {}, self.token).body["notices"], [])
+        self.assertEqual(self.call("GET", "lobby", browser=self.restarted())["notices"], [])
 
     def test_walking_away_counts_only_before_betting(self):
         walked = "Best Bet Is To Not Play"
@@ -355,17 +281,22 @@ class FloorTests(AppTestCase):
         self.assertIn(walked, [a["display_name"] for a in self.call("POST", "tables/ultimate_holdem/leave")["achievements"]])
 
     def test_registering_a_name_someone_failed_to_log_in_as_still_logs_in(self):
+        browser = self.visitor()
         for _ in range(6):
-            self.call("POST", "login", {"username": "Newcomer", "password": "guess"}, token=None, status=400)
-        reply = self.app.dispatch("POST", "register", {"username": "Newcomer", "password": "hunter22", **SECURITY_BODY}, None)
-        self.assertEqual(reply.status, 200, reply.body)
-        self.assertEqual(self.app.accounts.resolve(reply.token)[0].username, "Newcomer")
+            self.call("POST", "login", {"username": "Newcomer", "password": "guess"}, browser, status=400)
+        self.call("POST", "register", {"username": "Newcomer", "password": PASSWORD, **SECURITY_BODY}, browser)
+        self.assertEqual(self.call("GET", "session", browser=browser)["user"], "Newcomer")
 
-    def test_logging_in_again_ends_the_browsers_old_login(self):
-        reply = self.app.dispatch("POST", "login", {"username": "Ronovo", "password": "hunter22"}, self.token)
-        self.assertEqual(reply.status, 200, reply.body)
-        self.assertIsNone(self.app.accounts.resolve(self.token))
-        self.assertIsNotNone(self.app.accounts.resolve(reply.token))
+    def test_sign_ups_are_held_to_the_shared_rules(self):
+        for username, password, error in (("ab", PASSWORD, USERNAME_RULE), ("Rival", "hunter22", PASSWORD_RULE)):
+            with self.subTest(username=username, password=password):
+                sign_up = {"username": username, "password": password, **SECURITY_BODY}
+                self.assertEqual(self.call("POST", "register", sign_up, self.visitor(), status=400)["error"], error)
+
+    def test_logging_in_again_starts_without_a_character(self):
+        session = self.call("POST", "login", {"username": "Ronovo", "password": PASSWORD})
+        self.assertEqual((session["user"], session["character"]), ("Ronovo", None))
+        self.call("GET", "lobby", status=409)
 
 
 class HostileInputTests(AppTestCase):
@@ -392,10 +323,10 @@ class HostileInputTests(AppTestCase):
         for _ in range(4000):
             path = rng.choice(paths)
             body = {rng.choice(keys): junk() for _ in range(rng.randint(0, 4))}
-            reply = self.app.dispatch("POST", path, body, self.token)
-            statuses.add(reply.status)
-            if reply.status == 200 and path == "characters/select":
-                self.call("POST", "characters/select", {"id": self.character().id})
+            status = self.player.post(f"/api/{path}", json=body).status_code
+            statuses.add(status)
+            if status == 200 and path == "characters/select":
+                self.call("POST", "characters/select", {"id": self.character_id})
         self.assertLessEqual(statuses, {200, 400, 404, 409})
         seat = self.seat()
         in_play = sum(current.staked for current in seat.rounds.values())
@@ -408,20 +339,21 @@ class HostileInputTests(AppTestCase):
         replies = []
         barrier = threading.Barrier(12)
 
-        def punt():
+        def punt(browser):
             barrier.wait()
-            replies.append(self.app.dispatch("POST", "tables/roulette/start", bets, self.token))
+            replies.append(browser.post("/api/tables/roulette/start", json=bets))
 
-        threads = [threading.Thread(target=punt) for _ in range(12)]
+        threads = [threading.Thread(target=punt, args=(self.same_browser(self.flask),)) for _ in range(12)]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-        accepted = [reply for reply in replies if reply.status == 200]
-        net = sum(reply.body["round"]["result"]["net"] for reply in accepted)
+        accepted = [reply for reply in replies if reply.status_code == 200]
+        net = sum(reply.get_json()["round"]["result"]["net"] for reply in accepted)
         self.assertEqual(wallet.total, 1000 + net)
         self.assertGreaterEqual(wallet.total, 0)
-        self.assertTrue(all(reply.status in (200, 400) for reply in replies))
+        self.assertEqual({reply.status_code for reply in replies} - {200, 400}, set())
+        self.assertEqual(len(replies), 12)
 
 
 class StaticFileTests(unittest.TestCase):
@@ -449,7 +381,7 @@ class ServerTests(DatabaseTestCase):
         app = CasinoApp(self.db, [])
         with (mock.patch.object(app, "dispatch", side_effect=RuntimeError("boom")),
               mock.patch("casino.web.server.traceback.print_exc") as printed):
-            reply = app.answer("GET", "session", {}, None)
+            reply = app.answer("GET", "session", {})
         self.assertEqual(reply.status, 500)
         printed.assert_called_once()
 
@@ -463,11 +395,9 @@ class ServerTests(DatabaseTestCase):
         with self.assertRaisesRegex(ApiError, "Malformed"):
             parse_json_body("application/json", b"[" * 30_000 + b"]" * 30_000)
 
-    def test_cookies_are_marked_secure_when_configured(self):
-        response = Response()
-        with mock.patch("casino.web.server.SECURE_COOKIES", True):
-            set_cookie(response, "casino_login", "token", 60)
-        self.assertIn("Secure", response.headers["Set-Cookie"])
+    def test_the_login_key_is_kept_beside_the_database(self):
+        key = create_app(CasinoApp(self.db, [])).secret_key
+        self.assertEqual((self.db_path.parent / "secret_key").read_text(), key)
 
     def test_the_lan_address(self):
         probe = mock.MagicMock()
@@ -539,7 +469,7 @@ class HttpTests(AppTestCase):
 
     def test_login_cookie_and_a_full_round(self):
         self.assertEqual(self.api("lobby")[0], 401)
-        status, body = self.api("login", {"username": "Ronovo", "password": "hunter22"})
+        status, body = self.api("login", {"username": "Ronovo", "password": PASSWORD})
         self.assertEqual((status, body["user"]), (200, "Ronovo"))
         self.api("characters/select", {"id": body["characters"][0]["id"]})
 
@@ -550,10 +480,10 @@ class HttpTests(AppTestCase):
         self.assertEqual(self.api("lobby")[0], 401)
 
     def test_login_cookie_is_http_only_and_same_site(self):
-        _, headers, _ = self.browser.request("/api/login", json_body={"username": "Ronovo", "password": "hunter22"})
+        _, headers, _ = self.browser.request("/api/login", json_body={"username": "Ronovo", "password": PASSWORD})
         cookie = headers["Set-Cookie"]
         self.assertIn("HttpOnly", cookie)
-        self.assertIn("SameSite=Strict", cookie)
+        self.assertIn("SameSite=Lax", cookie)
 
     def test_wrong_password_is_rejected(self):
         status, body = self.api("login", {"username": "Ronovo", "password": "wrong"})
@@ -571,7 +501,7 @@ class HttpTests(AppTestCase):
                 self.assertEqual(self.browser.request(path)[0], 404)
 
     def test_a_malformed_cookie_reads_as_no_cookie(self):
-        status, _, body = self.browser.request("/api/session", headers={"Cookie": 'casino_login="unterminated; x'})
+        status, _, body = self.browser.request("/api/session", headers={"Cookie": f'{COOKIE}="unterminated; x'})
         self.assertEqual(status, 200)
         self.assertIsNone(body["user"])
 

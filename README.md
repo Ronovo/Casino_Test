@@ -36,8 +36,9 @@ python main.py --verbose            # log every request
 ```
 
 ## Accounts and Characters
-- Each player creates an account (username and password) on the login page, and picks a security question.
-  Passwords and answers are stored as salted PBKDF2 hashes, and a login lasts 30 days per browser.
+- Each player creates an account on the login page: a username (3-20 letters, numbers, `_` or `-`), a password (8-128
+  characters with at least one symbol) and a security question. Passwords and answers are stored as salted hashes,
+  and a login lasts 30 days per browser.
 - **Forgot password?** resets the password with the security answer and logs the account out everywhere. Five
   wrong answers lock resets for 15 minutes. A question can't be changed once it is set. Five wrong passwords in a
   row lock a username's logins for a minute.
@@ -52,7 +53,7 @@ python main.py --verbose            # log every request
 - Usernames are public: registering says when one is taken, and **Forgot password?** says when there is no such
   account. At most 20 accounts can be made in any 10 minutes.
 - The server uses plain HTTP, which is fine on a home network. To open it to the internet, put it behind an
-  HTTPS reverse proxy and set `SECURE_COOKIES=1`, so the login cookies are only sent over HTTPS. The portfolio login
+  HTTPS reverse proxy and set `SECURE_COOKIES=1`, so the login cookie is only sent over HTTPS. The portfolio login
   callback address uses the scheme the request came in with. In the Docker image, gunicorn takes that from the
   proxy's `X-Forwarded-Proto` when `FORWARDED_ALLOW_IPS` trusts the proxy; `python main.py` always sees plain HTTP.
 
@@ -106,7 +107,7 @@ for setting up another project.
 main.py                 entry point: starts the web server
 casino/
   config.py             paths, difficulties, starting chips
-  accounts.py           sign-up, password hashing, login tokens, character ownership
+  accounts.py           the shared accounts, plus the characters each one owns
   cashier.py            chip exchange maths (break / color up)
   engine/               shared engine used by every game
     chips.py            chip values, Chips type, change-making
@@ -115,12 +116,12 @@ casino/
     wallet.py           a character's chip rack (saved on every change)
     game.py             Game and Round base classes + TableConfig
     session.py          database, character, wallet, randomness and achievements for one sitting
-    db.py               SQLite schema, accounts, stats, achievements, saved per-table state
+    db.py               SQLite schema, characters, stats, achievements, saved per-table state
   rules/                pure rules per game (no input/output, no database)
   games/                games wired from rules + engine; registry in __init__.py
   web/
     floor.py            every request a seated player can make, as plain functions returning JSON
-    server.py           Flask app: routing, cookies, static files
+    server.py           Flask app: routing, logins, static files
     static/             the browser client: index.html, css/, js/ (one module per game in js/games/)
 Data/
   Tables/*.json         one file per table (scenario)
@@ -132,7 +133,7 @@ coverage-index/         the coverage landing page, its stylesheets and the funct
                         (the ronovos-coverage-index repository, as a submodule)
 coverage-reports.json   this repo's entry for that page: the project name and its two reports
 Dockerfile
-requirements.txt        Flask, PyJWT and ronovo-portfolio-auth (portfolio login, security questions, login lock)
+requirements.txt        Flask, PyJWT and ronovo-portfolio-auth (accounts, logins, portfolio login)
 requirements-dev.txt    the requirements plus coverage, for measuring the tests
 package.json            the browser client's test tools (Vitest, jsdom)
 ```
@@ -183,7 +184,8 @@ Logging in with a portfolio account goes through `GET /sso/login` and `POST /sso
 reports are under `GET /coverage/`.
 
 ## Saves
-Progress lives in `casino.db` next to `main.py` (set the `CASINO_DB` environment variable to use another file).
+Progress lives in `casino.db` next to `main.py` (set the `CASINO_DB` environment variable to use another file). The key
+that signs logins is made once and kept beside it in `secret_key`.
 
 ## Docker
 The image runs the casino with gunicorn on port 8000, with one worker (seated players and their locks live in its
@@ -198,7 +200,8 @@ what is missing.
 | Variable | What it does |
 |---|---|
 | `CASINO_DB` | The database file. The image sets `/app/data/casino.db` |
-| `SECURE_COOKIES` | `1` marks the login cookies Secure, for when the casino is served over HTTPS |
+| `CASINO_SECRET_KEY` | Signs logins. Unset, a key is made once and kept beside the database |
+| `SECURE_COOKIES` | `1` marks the login cookie Secure, for when the casino is served over HTTPS |
 | `FORWARDED_ALLOW_IPS` | gunicorn's list of proxy addresses whose `X-Forwarded-Proto` it trusts (`*` when only the proxy can reach it) |
 | `PORTFOLIO_SSO_URL` | The portfolio's address, for logging in with a portfolio account |
 | `PORTFOLIO_SSO_PUBLIC_KEY` | The key that checks portfolio logins, printed by the portfolio's `python sso.py` |

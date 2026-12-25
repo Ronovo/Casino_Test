@@ -12,9 +12,9 @@ from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import urlencode
 
+from flask.testing import FlaskClient
 from ronovo_portfolio_auth.security_questions import QUESTIONS
 
-import casino.accounts
 from casino.accounts import Accounts
 from casino.config import ACHIEVEMENTS_PATH, TABLES_DIR, load_starting_chips
 from casino.engine.cards import Shoe
@@ -25,18 +25,12 @@ from casino.engine.session import Session
 from casino.engine.wallet import Wallet
 from casino.games import load_games
 from casino.web.floor import Floor, Seat
-from casino.web.server import CasinoApp, make_server
+from casino.web.server import CasinoApp, create_app, make_server
 
-# The real hashing cost would make every sign-up in the tests take a noticeable moment.
-casino.accounts.PBKDF2_ROUNDS = 1_000
-
+COOKIE = "casino_session"
+PASSWORD = "hunter-22"
 SECURITY = (QUESTIONS[0], "rex")
 SECURITY_BODY = {"question": QUESTIONS[0], "answer": "rex"}
-
-
-def login(accounts: Accounts, username: str, password: str) -> str:
-    """A login token, the way the server makes one."""
-    return accounts.issue_token(accounts.authenticate(username, password))
 
 
 def table(filename: str) -> TableConfig:
@@ -117,7 +111,10 @@ class DatabaseTestCase(unittest.TestCase):
         self.db_path = Path(self._tmp.name) / "test.db"
         self.db = Database(self.db_path, durable=False)
         self.db.initialize(ACHIEVEMENTS_PATH)
-        self.owner = self.db.create_user("test-owner", "unused")
+        # Written straight to the table, because hashing a password for every test would slow them all down.
+        with self.db.connect() as conn:
+            owner_id = conn.execute("INSERT INTO users (username, password_hash) VALUES ('test-owner', 'unused')").lastrowid
+        self.owner = Accounts(self.db).get(owner_id)
 
     def make_session(self, credits: int | None = 1000, cards=None, rng=None,
                      difficulty: str = "Medium", name: str = "Tester") -> Session:
@@ -133,28 +130,45 @@ class DatabaseTestCase(unittest.TestCase):
 
 
 class AppTestCase(DatabaseTestCase):
-    """A CasinoApp with seeded randomness and one logged-in, seated player."""
+    """A CasinoApp with seeded randomness and one logged-in, seated player, whose browser is self.player."""
 
     def setUp(self):
         super().setUp()
         self.games = load_games(TABLES_DIR)
         self.app = CasinoApp(self.db, self.games, Floor(self.db, self.games, rng_factory=lambda: random.Random(7)))
-        self.token = self.signup("Ronovo", "Ronovo Ronove", "Medium")
+        self.flask = create_app(self.app)
+        self.player = self.signup("Ronovo", "Ronovo Ronove", "Medium")
+        self.character_id = self.call("GET", "session")["character"]
 
-    def signup(self, username, character, difficulty):
-        token = self.app.dispatch("POST", "register", {"username": username, "password": "hunter22", **SECURITY_BODY}, None).token
-        reply = self.app.dispatch("POST", "characters", {"name": character, "difficulty": difficulty}, token)
-        self.assertEqual(reply.status, 200, reply.body)
-        return token
+    def visitor(self) -> FlaskClient:
+        """A browser that isn't logged in."""
+        return self.flask.test_client()
 
-    def call(self, method, path, data=None, token="default", status=200):
-        reply = self.app.dispatch(method, path, data or {}, self.token if token == "default" else token)
-        self.assertEqual(reply.status, status, reply.body)
-        return reply.body
+    def signup(self, username, character, difficulty) -> FlaskClient:
+        browser = self.visitor()
+        self.call("POST", "register", {"username": username, "password": PASSWORD, **SECURITY_BODY}, browser)
+        self.call("POST", "characters", {"name": character, "difficulty": difficulty}, browser)
+        return browser
+
+    def same_browser(self, flask) -> FlaskClient:
+        """The seated player's browser, talking to another server or on another thread."""
+        browser = flask.test_client()
+        browser.set_cookie(COOKIE, self.player.get_cookie(COOKIE).value)
+        return browser
+
+    def restarted(self) -> FlaskClient:
+        """The seated player's browser after the server restarts."""
+        return self.same_browser(create_app(CasinoApp(self.db, self.games)))
+
+    def call(self, method, path, data=None, browser=None, status=200):
+        """The reply to an API request, from the seated player unless another browser is given."""
+        reply = (browser or self.player).open(f"/api/{path}", method=method, json=data or {})
+        self.assertEqual(reply.status_code, status, reply.get_data(as_text=True))
+        return reply.get_json()
 
     def character(self) -> Character:
         """The seated player's character."""
-        return self.db.list_characters(self.app.accounts.resolve(self.token)[0].id)[0]
+        return next(c for c in self.db.list_characters(self.owner.id + 1) if c.id == self.character_id)
 
     def seat(self) -> Seat:
         return self.app.floor.seat(self.character())

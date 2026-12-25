@@ -1,5 +1,5 @@
-"""SQLite persistence: accounts and their logins, characters, chip racks, per-game stats, achievements, the credits
-on a table mid-round (so a lost round can be refunded) and saved per-table state such as a racing season."""
+"""SQLite persistence: characters, chip racks, per-game stats, achievements, the credits on a table mid-round (so a
+lost round can be refunded) and saved per-table state such as a racing season. The accounts share the database."""
 from __future__ import annotations
 
 import json
@@ -10,29 +10,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterator
 
+from ronovo_portfolio_auth import accounts
+
 from casino.engine.chips import CHIP_VALUES, COLORS, Chips
 
-SCHEMA = """
-CREATE TABLE IF NOT EXISTS Users (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    username TEXT UNIQUE NOT NULL COLLATE NOCASE,
-    password_hash TEXT NOT NULL,
-    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
-    portfolio_sub TEXT UNIQUE,
-    security_question TEXT,
-    security_answer_hash TEXT,
-    reset_failures INTEGER NOT NULL DEFAULT 0,
-    reset_locked_until REAL NOT NULL DEFAULT 0
-);
-
-CREATE TABLE IF NOT EXISTS Logins (
-    token_hash TEXT PRIMARY KEY,
-    user_id INTEGER NOT NULL,
-    character_id INTEGER REFERENCES Characters (id),
-    expires_at INTEGER NOT NULL,
-    FOREIGN KEY (user_id) REFERENCES Users (id)
-);
-
+SCHEMA = accounts.SCHEMA + """
 CREATE TABLE IF NOT EXISTS Characters (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT UNIQUE NOT NULL COLLATE NOCASE,
@@ -104,17 +86,6 @@ STAT_FIELDS = ("wins", "losses", "pushes", "net_credits", "biggest_win")
 
 class DuplicateCharacter(ValueError):
     """A character with that name already exists."""
-
-
-class DuplicateUser(ValueError):
-    """An account with that username already exists."""
-
-
-@dataclass(frozen=True)
-class User:
-    id: int
-    username: str
-    password_hash: str
 
 
 @dataclass(frozen=True)
@@ -198,97 +169,6 @@ class Database:
                                display_name = excluded.display_name, description = excluded.description""",
                         (item["name"], category, item["displayName"], item["description"]),
                     )
-
-    # ------------------------------------------------------------------ accounts
-    def create_user(self, username: str, password_hash: str, portfolio_sub: str | None = None) -> User:
-        with self.connect() as conn:
-            try:
-                cursor = conn.execute("INSERT INTO Users (username, password_hash, portfolio_sub) VALUES (?, ?, ?)",
-                                      (username, password_hash, portfolio_sub))
-            except sqlite3.IntegrityError:
-                raise DuplicateUser(username) from None
-        return User(cursor.lastrowid, username, password_hash)
-
-    def _find_user(self, column: str, value: str) -> User | None:
-        with self.connect() as conn:
-            row = conn.execute(f"SELECT id, username, password_hash FROM Users WHERE {column} = ?",
-                               (value,)).fetchone()
-        return User(*row) if row else None
-
-    def get_user(self, username: str) -> User | None:
-        return self._find_user("username", username)
-
-    def link_portfolio(self, user_id: int, sub: str) -> bool:
-        """Links an account to a portfolio account. False when the account is already linked to one."""
-        with self.connect() as conn:
-            try:
-                return conn.execute("UPDATE Users SET portfolio_sub = ? WHERE id = ? AND portfolio_sub IS NULL",
-                                    (sub, user_id)).rowcount == 1
-            except sqlite3.IntegrityError:
-                raise DuplicateUser(sub) from None
-
-    def get_portfolio_user(self, sub: str) -> User | None:
-        return self._find_user("portfolio_sub", sub)
-
-    def add_login(self, token_hash: str, user_id: int, now: int, expires_at: int) -> None:
-        """Also sweeps out the logins that have expired."""
-        with self.connect() as conn:
-            conn.execute("DELETE FROM Logins WHERE expires_at <= ?", (now,))
-            conn.execute("INSERT INTO Logins (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
-                         (token_hash, user_id, expires_at))
-
-    def get_login(self, token_hash: str, now: int) -> tuple[User, int | None] | None:
-        """The account behind a login token and the character it is playing, if the token is still valid."""
-        with self.connect() as conn:
-            row = conn.execute(
-                """SELECT U.id, U.username, U.password_hash, L.character_id
-                   FROM Logins L JOIN Users U ON U.id = L.user_id
-                   WHERE L.token_hash = ? AND L.expires_at > ?""",
-                (token_hash, now),
-            ).fetchone()
-        return (User(row[0], row[1], row[2]), row[3]) if row else None
-
-    def set_login_character(self, token_hash: str, character_id: int | None) -> None:
-        with self.connect() as conn:
-            conn.execute("UPDATE Logins SET character_id = ? WHERE token_hash = ?", (character_id, token_hash))
-
-    def delete_login(self, token_hash: str) -> None:
-        with self.connect() as conn:
-            conn.execute("DELETE FROM Logins WHERE token_hash = ?", (token_hash,))
-
-    # ------------------------------------------------------------------ security questions
-    def set_security_question(self, user_id: int, question: str, answer_hash: str) -> None:
-        with self.connect() as conn:
-            conn.execute("UPDATE Users SET security_question = ?, security_answer_hash = ? WHERE id = ?",
-                         (question, answer_hash, user_id))
-
-    def get_reset(self, username: str) -> tuple[int, str, str] | None:
-        """Id, security question and answer hash of an account that has a question."""
-        with self.connect() as conn:
-            row = conn.execute("""SELECT id, security_question, security_answer_hash
-                                  FROM Users WHERE username = ? AND security_answer_hash IS NOT NULL""",
-                               (username,)).fetchone()
-        return tuple(row) if row else None
-
-    def count_reset_try(self, user_id: int, now: float) -> int | None:
-        """Count one more reset try and return the count so far, or None while resets are locked. It is one
-        statement, so tries sent at the same moment each get their own count."""
-        with self.connect() as conn:
-            row = conn.execute("""UPDATE Users SET reset_failures = reset_failures + 1
-                                  WHERE id = ? AND reset_locked_until <= ? RETURNING reset_failures""",
-                               (user_id, now)).fetchone()
-        return row[0] if row else None
-
-    def lock_resets(self, user_id: int, until: float) -> None:
-        with self.connect() as conn:
-            conn.execute("UPDATE Users SET reset_failures = 0, reset_locked_until = ? WHERE id = ?", (until, user_id))
-
-    def reset_password(self, user_id: int, password_hash: str) -> None:
-        """Set a new password and log the account out everywhere."""
-        with self.connect() as conn:
-            conn.execute("UPDATE Users SET password_hash = ?, reset_failures = 0, reset_locked_until = 0 WHERE id = ?",
-                         (password_hash, user_id))
-            conn.execute("DELETE FROM Logins WHERE user_id = ?", (user_id,))
 
     # ------------------------------------------------------------------ characters
     @staticmethod

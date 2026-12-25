@@ -186,7 +186,7 @@ function authScreen(mode = 'login', notice = '') {
       h('div', { class: 'field' }, h('label', null, 'Username'), username),
       h('div', { class: 'field' }, h('label', null, 'Password'), password),
       mode === 'register' && h('p', { class: 'muted field-hint' },
-        '3 to 20 letters, digits, dashes or underscores. Passwords need at least 6 characters.'),
+        `${state.session.username_rule} ${state.session.password_rule}`),
       mode === 'register' && security.fields,
       h('button', { class: `full ${state.session.portfolio ? '' : 'primary'}`, type: 'submit' },
         mode === 'login' ? 'Log in' : 'Create account'),
@@ -259,7 +259,8 @@ function resetScreen() {
   const second = h('div', { hidden: true },
     question,
     h('div', { class: 'field' }, h('label', null, 'Answer'), answer),
-    h('div', { class: 'field' }, h('label', null, 'New password'), password));
+    h('div', { class: 'field' }, h('label', null, 'New password'), password),
+    h('p', { class: 'muted field-hint' }, state.session.password_rule));
   const button = h('button', { class: 'primary full', type: 'submit' }, 'Next');
   const error = h('div', { class: 'error-text' });
   const submit = async (event) => {

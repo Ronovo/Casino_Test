@@ -3,26 +3,25 @@ from __future__ import annotations
 
 import json
 import logging
-import secrets
 import socket
 import traceback
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
-from urllib.parse import parse_qs, urlencode, urlsplit
+from urllib.parse import urlencode, urlsplit
 
-from flask import Flask, Response, g, redirect, request, send_from_directory
-from ronovo_portfolio_auth import portfolio_sso
+from flask import Flask, Response, redirect, request, send_from_directory, session
+from ronovo_portfolio_auth import portfolio_sso, web_session
+from ronovo_portfolio_auth.accounts import PASSWORD_RULE, USERNAME_RULE, AccountError
 from ronovo_portfolio_auth.security_questions import QUESTIONS
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.serving import make_server as make_wsgi_server
 
 from casino import APP_NAME, APP_VERSION
-from casino.accounts import LOGIN_LIFETIME, PORTFOLIO_CHOICE_SECONDS, AccountError, Accounts
-from casino.config import (ACHIEVEMENTS_PATH, COVERAGE_DIR, DB_PATH, DIFFICULTIES, SECURE_COOKIES, TABLES_DIR,
-                           load_starting_chips)
+from casino.accounts import Accounts
+from casino.config import ACHIEVEMENTS_PATH, COVERAGE_DIR, DB_PATH, DIFFICULTIES, TABLES_DIR, load_starting_chips
 from casino.engine.chips import CHIP_VALUES
-from casino.engine.db import Character, Database, User
+from casino.engine.db import Character, Database
 from casino.engine.game import Game
 from casino.games import load_games
 from casino.web.floor import ApiError, Floor, Seat
@@ -30,11 +29,7 @@ from casino.web.floor import ApiError, Floor, Seat
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 MIME_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
               ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
-COOKIE_NAME = "casino_login"
-SSO_STATE_COOKIE = "casino_sso_state"
-SSO_STATE_SECONDS = 600
 SSO_ERROR_PARAM = "sso_error"
-PORTFOLIO_PENDING_COOKIE = "casino_portfolio_pending"
 MAX_BODY_BYTES = 64 * 1024
 MAX_DRAIN_BYTES = 1024 * 1024
 JSON_TYPE = "application/json; charset=utf-8"
@@ -47,18 +42,15 @@ STATIC_HEADERS = {"Cache-Control": "no-cache"}
 class Reply:
     body: dict[str, Any]
     status: int = 200
-    # A new login token to store in the cookie, or "" to clear it. None leaves the cookie alone.
-    token: str | None = None
-    # The same for the code of a portfolio login waiting for the player to choose an account.
-    pending: str | None = None
 
 
 class CasinoApp:
-    """Routes API requests to accounts and the floor. Knows nothing about sockets."""
+    """Routes API requests to accounts and the floor. The login and the chosen character are in Flask's session."""
 
     def __init__(self, db: Database, games: list[Game], floor: Floor | None = None):
         self.db = db
         self.accounts = Accounts(db)
+        self.login = web_session.LoginSession(self.accounts)
         self.floor = floor or Floor(db, games)
         self._difficulties = [{"key": key, "label": f"{key} - {load_starting_chips(key).total:,} credits"}
                               for key in DIFFICULTIES]
@@ -70,63 +62,58 @@ class CasinoApp:
             ("POST", "cashier"): self.floor.exchange,
         }
 
-    def dispatch(self, method: str, path: str, data: Any, token: str | None, pending: str | None = None) -> Reply:
+    def dispatch(self, method: str, path: str, data: Any) -> Reply:
         try:
-            return self._route(method, [part for part in path.split("/") if part], data, token, pending)
+            return self._route(method, [part for part in path.split("/") if part], data)
         except ApiError as error:
             return Reply({"error": error.message}, error.status)
         except AccountError as error:
             return Reply({"error": str(error)}, 400)
 
-    def _route(self, method: str, parts: list[str], data: Any, token: str | None, pending: str | None) -> Reply:
+    def _route(self, method: str, parts: list[str], data: Any) -> Reply:
         if not isinstance(data, dict):
             raise ApiError(400, "Requests must be JSON objects.")
-        login = self.accounts.resolve(token)
         route = (method, "/".join(parts))
 
         if route == ("GET", "session"):
-            view = self._session_view(*(login or (None, None)))
-            held = self.accounts.held_portfolio_login(pending)
-            view["portfolio_pending"] = held[1] if held else None
-            return Reply(view)
+            return self._session_reply()
         if route == ("POST", "register"):
-            return self._logged_in(self.accounts.register(data.get("username"), data.get("password"),
-                                                          data.get("question"), data.get("answer")), token)
+            self.login.log_in(self.accounts.register(data.get("username"), data.get("password"),
+                                                     data.get("question"), data.get("answer")))
+            return self._session_reply()
         if route == ("POST", "login"):
-            return self._logged_in(self.accounts.authenticate(data.get("username"), data.get("password")), token)
-        if route in (("POST", "portfolio/link"), ("POST", "portfolio/new")):
-            held = self.accounts.held_portfolio_login(pending)
-            if held is None:
-                raise ApiError(400, "Log in with your portfolio account again.")
-            sub, name = held
-            if route[1] == "portfolio/link":
-                user = self.accounts.authenticate(data.get("username"), data.get("password"))
-                self.accounts.link_portfolio(user, sub)
-            else:
-                user = self.accounts.portfolio_user(sub, name)
-            self.accounts.drop_portfolio_login(pending)
-            return self._logged_in(user, token, pending="")
+            self.login.log_in(self.accounts.check_login(data.get("username"), data.get("password")))
+            return self._session_reply()
+        if route == ("POST", "portfolio/link"):
+            self.login.link_waiting(data.get("username"), data.get("password"))
+            return self._session_reply()
+        if route == ("POST", "portfolio/new"):
+            self.login.create_waiting()
+            return self._session_reply()
         if route == ("POST", "reset-question"):
             return Reply({"question": self.accounts.security_question(data.get("username"))})
         if route == ("POST", "reset-password"):
             self.accounts.reset_password(data.get("username"), data.get("answer"), data.get("password"))
             return Reply({"reset": True})
         if route == ("POST", "logout"):
-            if token:
-                self.accounts.logout(token)
-            self.accounts.drop_portfolio_login(pending)
-            return Reply(self._session_view(None, None), token="", pending="")
+            self.login.log_out()
+            return self._session_reply()
 
-        if login is None:
+        account = self.login.account()
+        if account is None:
             raise ApiError(401, "Log in to play.")
-        user, character = login
         if route == ("POST", "characters"):
-            created = self.accounts.create_character(user, data.get("name"), data.get("difficulty"))
-            self.accounts.select_character(token, user, created.id)
-            return Reply(self._session_view(user, created))
+            session["character_id"] = self.accounts.create_character(account, data.get("name"),
+                                                                     data.get("difficulty")).id
+            return self._session_reply()
         if route == ("POST", "characters/select"):
-            return Reply(self._session_view(user, self.accounts.select_character(token, user, data.get("id"))))
+            # With id null the player stands up, to choose again.
+            if data.get("id") is not None and self.accounts.character(account, data["id"]) is None:
+                raise AccountError("That character isn't on your account.")
+            session["character_id"] = data.get("id")
+            return self._session_reply()
 
+        character = self.character()
         if character is None:
             raise ApiError(409, "Choose a character first.")
         seat = self.floor.seat(character)
@@ -145,57 +132,35 @@ class CasinoApp:
                     return Reply(self.floor.leave(seat, key))
         raise ApiError(404, "Not found.")
 
-    def answer(self, method: str, path: str, data: Any, token: str | None, pending: str | None = None) -> Reply:
+    def answer(self, method: str, path: str, data: Any) -> Reply:
         """`dispatch`, with any unexpected error logged and turned into a 500 reply."""
         try:
-            return self.dispatch(method, path, data, token, pending)
+            return self.dispatch(method, path, data)
         except Exception:
             traceback.print_exc()
             return Reply({"error": "Something went wrong at the table."}, 500)
 
-    def _logged_in(self, user: User, old_token: str | None, pending: str | None = None) -> Reply:
-        """A new login for the browser, which ends the one it had."""
-        if old_token:
-            self.accounts.logout(old_token)
-        return Reply(self._session_view(user, None), token=self.accounts.issue_token(user), pending=pending)
+    def character(self) -> Character | None:
+        """The character the logged-in player has sat down as."""
+        account = self.login.account()
+        return account and self.accounts.character(account, session.get("character_id"))
 
-    # ------------------------------------------------------------------ portfolio login
-    def portfolio_authorize_url(self, base_url: str) -> tuple[str, str]:
-        """Where to send the browser to log in with a portfolio account, and the state to hold in its cookie
-        meanwhile. base_url is this app's address, ending in a slash."""
-        if not portfolio_sso.enabled():
-            raise ApiError(404, "Not found.")
-        state = portfolio_sso.new_state()
-        return portfolio_sso.authorize_url("casino", f"{base_url}{portfolio_sso.CALLBACK_PATH}", state), state
-
-    def portfolio_callback(self, form: dict[str, str], expected_state: str | None,
-                           old_token: str | None = None) -> Reply:
-        """Logs in to the casino account linked to the portfolio account, or holds the login until the player
-        chooses one. Raises ApiError for a bad callback."""
-        state = form.get("state", "")
-        if not expected_state or not secrets.compare_digest(expected_state.encode(), state.encode()):
-            raise ApiError(400, portfolio_sso.LOGIN_MESSAGES[portfolio_sso.LOGIN_EXPIRED])
-        account = portfolio_sso.verify(form.get("token", ""), "casino")
-        if account is None:
-            raise ApiError(400, portfolio_sso.LOGIN_MESSAGES[portfolio_sso.LOGIN_INVALID])
-        user = self.db.get_portfolio_user(account["sub"])
-        if user is None:
-            return Reply({}, pending=self.accounts.hold_portfolio_login(account["sub"], account["username"]))
-        return self._logged_in(user, old_token)
-
-    def _session_view(self, user: User | None, character: Character | None) -> dict[str, Any]:
+    def _session_reply(self) -> Reply:
+        account, character = self.login.account(), self.character()
         view: dict[str, Any] = {"app": APP_NAME, "user": None, "characters": [],
                                 "portfolio": portfolio_sso.enabled(),
-                                "portfolio_url": portfolio_sso.portfolio_url() if portfolio_sso.enabled() else None,
-                                "questions": QUESTIONS,
+                                "portfolio_url": portfolio_sso.portfolio_url(),
+                                "portfolio_pending": self.login.waiting_name(),
+                                "questions": QUESTIONS, "username_rule": USERNAME_RULE,
+                                "password_rule": PASSWORD_RULE,
                                 "character": None, "chip_values": CHIP_VALUES, "difficulties": self._difficulties}
-        if user:
-            view["user"] = user.username
-            credits = self.db.character_credits(user.id)
+        if account:
+            view["user"] = account.username
+            credits = self.db.character_credits(account.id)
             view["characters"] = [{"id": c.id, "name": c.name, "difficulty": c.difficulty, "credits": credits[c.id]}
-                                  for c in self.db.list_characters(user.id)]
+                                  for c in self.db.list_characters(account.id)]
             view["character"] = character.id if character else None
-        return view
+        return Reply(view)
 
 
 def static_file(url_path: str) -> tuple[str, bytes] | None:
@@ -227,27 +192,6 @@ def content_security_policy() -> str:
             f"font-src 'self' https://fonts.gstatic.com; connect-src {connect}; frame-ancestors 'none'")
 
 
-def set_cookie(response: Response, name: str, value: str, max_age: int, path: str = "/",
-               same_site: str = "Strict") -> None:
-    """An empty value clears the cookie."""
-    response.set_cookie(name, value, max_age=max_age if value else 0, path=path, httponly=True, samesite=same_site,
-                        secure=SECURE_COOKIES)
-
-
-def set_reply_cookies(response: Response, reply: Reply) -> Response:
-    if reply.token is not None:
-        set_cookie(response, COOKIE_NAME, reply.token, LOGIN_LIFETIME)
-    if reply.pending is not None:
-        set_cookie(response, PORTFOLIO_PENDING_COOKIE, reply.pending, PORTFOLIO_CHOICE_SECONDS)
-    return response
-
-
-def set_state_cookie(response: Response, state: str) -> Response:
-    """Holds a portfolio login's state until its callback."""
-    set_cookie(response, SSO_STATE_COOKIE, state, SSO_STATE_SECONDS, "/sso", "Lax")
-    return response
-
-
 def json_response(body: dict[str, Any], status: int = 200, close: bool = False) -> Response:
     headers = dict(JSON_HEADERS)
     if close:
@@ -277,6 +221,16 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
     if casino is None:
         casino = open_casino()
     app = Flask(__name__, static_folder=None)
+    web_session.configure(app, "casino", Path(casino.db.path).parent)
+
+    def portfolio_login(portfolio_account: dict[str, str]) -> Response:
+        casino.login.portfolio_login(portfolio_account)
+        return redirect("/")
+
+    def portfolio_error(reason: str) -> Response:
+        return redirect("/?" + urlencode({SSO_ERROR_PARAM: portfolio_sso.LOGIN_MESSAGES[reason]}))
+
+    portfolio_sso.add_flask_routes(app, "casino", portfolio_login, portfolio_error)
 
     @app.before_request
     def read_body() -> Response | None:
@@ -290,7 +244,7 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
             return json_response({"error": "Request too large."}, 413, close=True)
         # The body is read even for requests about to be refused: closing a socket with unread data resets
         # the connection, and the client would see that instead of the error message.
-        g.body = request.get_data(cache=False)
+        request.get_data()
         return None
 
     @app.after_request
@@ -304,30 +258,11 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
         data: Any = {}
         if request.method == "POST":
             try:
-                data = parse_json_body(request.headers.get("Content-Type", ""), g.body)
+                data = parse_json_body(request.headers.get("Content-Type", ""), request.get_data())
             except ApiError as error:
                 return json_response({"error": error.message}, error.status)
-        reply = casino.answer(request.method, path, data, request.cookies.get(COOKIE_NAME),
-                              request.cookies.get(PORTFOLIO_PENDING_COOKIE))
-        return set_reply_cookies(json_response(reply.body, reply.status), reply)
-
-    @app.get("/sso/login")
-    def sso_login() -> Response:
-        try:
-            location, state = casino.portfolio_authorize_url(request.host_url)
-        except ApiError as error:
-            return json_response({"error": error.message}, error.status)
-        return set_state_cookie(redirect(location, 303), state)
-
-    @app.post("/sso/callback")
-    def sso_callback() -> Response:
-        form = {key: values[0] for key, values in parse_qs(g.body.decode("utf-8", "replace")).items()}
-        try:
-            reply = casino.portfolio_callback(form, request.cookies.get(SSO_STATE_COOKIE),
-                                              request.cookies.get(COOKIE_NAME))
-        except ApiError as error:
-            return set_state_cookie(redirect("/?" + urlencode({SSO_ERROR_PARAM: error.message}), 303), "")
-        return set_reply_cookies(set_state_cookie(redirect("/", 303), ""), reply)
+        reply = casino.answer(request.method, path, data)
+        return json_response(reply.body, reply.status)
 
     @app.get("/coverage/", defaults={"path": ""})
     @app.get("/coverage/<path:path>")

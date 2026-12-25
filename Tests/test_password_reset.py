@@ -1,61 +1,28 @@
 import unittest
 
-from ronovo_portfolio_auth.security_questions import QUESTIONS
+from ronovo_portfolio_auth.accounts import PASSWORD_RULE
 
-from casino.accounts import AccountError, Accounts
-from Tests.helpers import SECURITY, AppTestCase, DatabaseTestCase, login
-
-QUESTION = QUESTIONS[1]
+from Tests.helpers import PASSWORD, SECURITY, AppTestCase
 
 
-class PasswordResetTests(DatabaseTestCase):
-    def setUp(self):
-        super().setUp()
-        self.accounts = Accounts(self.db)
-        self.user = self.accounts.register("Ronovo", "hunter22", QUESTION, "  Mister  Whiskers ")
-
-    def test_registering_needs_a_listed_question_and_an_answer(self):
-        for question, answer in (("Favorite color?", "blue"), (QUESTION, ""), (QUESTION, "   "), (QUESTION, None),
-                                 (QUESTION, "x" * 101)):
-            with self.subTest(question=question, answer=answer), self.assertRaises(AccountError):
-                self.accounts.register("Other", "hunter22", question, answer)
+class PasswordResetTests(AppTestCase):
+    def reset(self, answer, password="new-pass1", status=200):
+        return self.call("POST", "reset-password", {"username": "Ronovo", "answer": answer, "password": password},
+                         self.visitor(), status)
 
     def test_the_right_answer_sets_a_new_password_and_logs_out_everywhere(self):
-        token = login(self.accounts, "Ronovo", "hunter22")
-        self.assertEqual(self.accounts.security_question("ronovo"), QUESTION)
-        self.accounts.reset_password("Ronovo", "mister whiskers", "newpass1")
-        self.assertIsNone(self.accounts.resolve(token))
-        self.assertTrue(login(self.accounts, "Ronovo", "newpass1"))
-
-    def test_wrong_answers_lock_resets(self):
-        for _ in range(5):
-            with self.assertRaises(AccountError):
-                self.accounts.reset_password("Ronovo", "rex", "newpass1")
-        with self.assertRaisesRegex(AccountError, "Too many"):
-            self.accounts.reset_password("Ronovo", "mister whiskers", "newpass1")
-
-    def test_an_unknown_username_says_there_is_no_such_account(self):
-        with self.assertRaisesRegex(AccountError, "no account with that username"):
-            self.accounts.security_question("ghost")
-        with self.assertRaisesRegex(AccountError, "no account with that username"):
-            self.accounts.reset_password("ghost", "anything", "newpass1")
-
-    def test_a_blank_username_is_asked_for(self):
-        with self.assertRaisesRegex(AccountError, "Enter your username"):
-            self.accounts.security_question("   ")
-
-    def test_portfolio_accounts_cannot_be_reset(self):
-        self.accounts.portfolio_user("7", "player7")
-        with self.assertRaisesRegex(AccountError, "logs in with the portfolio"):
-            self.accounts.reset_password("player7", "", "newpass1")
-
-
-class ApiTests(AppTestCase):
-    def test_reset_through_the_api(self):
-        self.assertEqual(self.call("POST", "reset-question", {"username": "Ronovo"}, token=None),
+        self.assertEqual(self.call("POST", "reset-question", {"username": "ronovo"}, self.visitor()),
                          {"question": SECURITY[0]})
-        reset = {"username": "Ronovo", "answer": "REX", "password": "newpass1"}
-        self.assertEqual(self.call("POST", "reset-password", reset, token=None), {"reset": True})
+        self.assertEqual(self.reset("REX"), {"reset": True})
+        self.assertIsNone(self.call("GET", "session")["user"])
+        self.call("GET", "lobby", status=401)
+        self.call("POST", "login", {"username": "Ronovo", "password": PASSWORD}, status=400)
+        self.assertEqual(self.call("POST", "login", {"username": "Ronovo", "password": "new-pass1"})["user"], "Ronovo")
+
+    def test_a_refused_reset_leaves_the_player_logged_in(self):
+        self.assertEqual(self.reset("cat", status=400)["error"], "That answer is wrong.")
+        self.assertEqual(self.reset("rex", "newpass1", status=400)["error"], PASSWORD_RULE)
+        self.assertEqual(self.call("GET", "session")["user"], "Ronovo")
 
 
 if __name__ == "__main__":

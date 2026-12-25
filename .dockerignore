@@ -4,6 +4,7 @@
 **/__pycache__
 .pytest_cache
 *.db
+secret_key
 Dockerfile
 .dockerignore
 node_modules

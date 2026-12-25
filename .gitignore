@@ -16,5 +16,6 @@ node_modules/
 # JetBrains
 .idea/
 
-# The live database
+# The live database and the generated login key
 casino.db
+secret_key
