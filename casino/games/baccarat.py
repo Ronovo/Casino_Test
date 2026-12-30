@@ -3,9 +3,9 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from casino.engine.bets import Bet, BetError, Outcome, Settlement, format_ratio, read_stake, settle
+from casino.engine.bets import BetError, Outcome, Settlement, Spot, by_key, settle
 from casino.engine.cards import cards_view
-from casino.engine.game import Game, Round, pay_rows, pay_section
+from casino.engine.game import Game, Round, TableConfig, pay_rows, pay_section
 from casino.engine.session import Session
 from casino.rules import baccarat as rules
 
@@ -23,28 +23,14 @@ class BaccaratRound(Round):
         self.stakes = stakes
         shoe = session.new_shoe(game.decks)
         self.coup = rules.play_coup(shoe.draw)
-        settlements = [self._settle(key, label) for key, label in BET_TYPES if stakes[key]]
+        settlements = [self._settle(spot) for spot in game.spots.values() if spot.key in stakes]
         self.finish(settlements, [*self.coup.log, WINNER_NOTES[self.coup.winner]])
 
-    def _settle(self, key: str, label: str) -> Settlement:
-        coup, session = self.coup, self.session
-        if key in ("player", "banker"):
-            if coup.winner == "tie":
-                outcome = Outcome.PUSH
-            elif coup.winner != key:
-                outcome = Outcome.LOSE
-            elif key == "banker" and coup.dragon7:
-                outcome = Outcome.PUSH
-            else:
-                outcome = Outcome.WIN
-        elif key == "tie":
-            outcome = Outcome.WIN if coup.winner == "tie" else Outcome.LOSE
-        else:
-            outcome = Outcome.WIN if getattr(coup, key) else Outcome.LOSE
-
+    def _settle(self, spot: Spot) -> Settlement:
+        outcome = rules.bet_outcome(spot.key, self.coup)
         if outcome is Outcome.WIN:
-            session.unlock(WIN_ACHIEVEMENTS[key])
-        return settle(session.wallet, Bet(label, self.stakes[key]), outcome, self.game.table.paytable[key])
+            self.session.unlock(WIN_ACHIEVEMENTS[spot.key])
+        return settle(self.session.wallet, spot.bet(self.stakes[spot.key]), outcome, spot.pays)
 
     def table_view(self) -> dict[str, Any]:
         coup = self.coup
@@ -56,10 +42,14 @@ class BaccaratRound(Round):
 class BaccaratGame(Game):
     game_key = "baccarat"
     display_name = "Baccarat"
+    setting_names = ("decks",)
+    payout_names = tuple(key for key, _ in BET_TYPES)
 
-    @property
-    def decks(self) -> int:
-        return int(self.setting("decks", 8))
+    def __init__(self, table: TableConfig):
+        super().__init__(table)
+        self.decks = int(table.settings["decks"])
+        self.spots = by_key(Spot(key, label, table.paytable[key], table.min_bet if key in MAIN_BETS else 1)
+                            for key, label in BET_TYPES)
 
     def rules_pages(self) -> list[list[str]]:
         return [
@@ -83,17 +73,8 @@ class BaccaratGame(Game):
         pay = self.table.paytable
         return [pay_section(None, pay_rows((label, pay[key]) for key, label in BET_TYPES))]
 
-    def layout(self) -> dict[str, Any]:
-        pay = self.table.paytable
-        return {"bets": [{"key": key, "label": label, "pays": format_ratio(pay[key])} for key, label in BET_TYPES]}
-
     def start(self, session: Session, data: Mapping[str, Any]) -> BaccaratRound:
-        table = self.table
-        stakes = {key: read_stake(data.get(key), label, table.min_bet if key in MAIN_BETS else 1, table.max_bet,
-                                  optional=True)
-                  for key, label in BET_TYPES}
-        if not any(stakes.values()):
-            raise BetError("Place at least one bet first.")
-        if (stakes["dragon7"] or stakes["panda8"]) and not (stakes["player"] or stakes["banker"]):
+        stakes = self.read_stakes(data)
+        if stakes.keys() & {"dragon7", "panda8"} and not stakes.keys() & {"player", "banker"}:
             raise BetError("Bonus bets need a Player or Banker bet too.")
         return BaccaratRound(self, session, stakes)

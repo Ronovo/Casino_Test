@@ -1,0 +1,22 @@
+{
+  "player": {
+    "name": "Ronovo Ronove",
+    "difficulty": "Medium",
+    "credits": 3,
+    "chips": {
+      "White": 3,
+      "Red": 0,
+      "Green": 0,
+      "Black": 0,
+      "Purple": 0,
+      "Orange": 0
+    },
+    "broke": false
+  },
+  "achievements": [],
+  "notices": [],
+  "options": {
+    "break": [],
+    "color_up": []
+  }
+}

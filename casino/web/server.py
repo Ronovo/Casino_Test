@@ -1,32 +1,36 @@
 """HTTP front door: JSON API under /api, test coverage reports under /coverage, the single-page client under /."""
 from __future__ import annotations
 
+import functools
 import json
 import logging
 import socket
 import traceback
-from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlencode, urlsplit
 
-from flask import Flask, Response, redirect, request, send_from_directory, session
+from flask import Blueprint, Flask, Response, g, redirect, request, send_from_directory, session
 from ronovo_portfolio_auth import portfolio_sso, web_session
-from ronovo_portfolio_auth.accounts import PASSWORD_RULE, USERNAME_RULE, AccountError
+from ronovo_portfolio_auth.accounts import PASSWORD_RULE, USERNAME_RULE, Account, AccountError
 from ronovo_portfolio_auth.security_questions import QUESTIONS
 from werkzeug.serving import BaseWSGIServer, WSGIRequestHandler
 from werkzeug.serving import make_server as make_wsgi_server
 
 from casino import APP_NAME, APP_VERSION
-from casino.accounts import Accounts
+from casino.accounts import MAX_CHARACTER_NAME, Accounts
 from casino.config import ACHIEVEMENTS_PATH, COVERAGE_DIR, DB_PATH, DIFFICULTIES, TABLES_DIR, load_starting_chips
+from casino.engine.bets import BetError
 from casino.engine.chips import CHIP_VALUES
 from casino.engine.db import Character, Database
 from casino.engine.game import Game
 from casino.games import load_games
-from casino.web.floor import ApiError, Floor, Seat
+from casino.web.floor import Floor
+from casino.web.seat import NoSuchTable, NotNow, Seat
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
+# Set here because Flask's own file serving asks the operating system, and Windows can answer text/plain for .js,
+# which stops the browser loading the client's modules.
 MIME_TYPES = {".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8",
               ".js": "text/javascript; charset=utf-8", ".svg": "image/svg+xml"}
 SSO_ERROR_PARAM = "sso_error"
@@ -36,16 +40,18 @@ JSON_TYPE = "application/json; charset=utf-8"
 COMMON_HEADERS = {"X-Content-Type-Options": "nosniff"}
 JSON_HEADERS = {"Cache-Control": "no-store"}
 STATIC_HEADERS = {"Cache-Control": "no-cache"}
+REFUSALS: dict[type[Exception], int] = {AccountError: 400, BetError: 400, NoSuchTable: 404, NotNow: 409}
 
 
-@dataclass
-class Reply:
-    body: dict[str, Any]
-    status: int = 200
+class ApiError(Exception):
+    def __init__(self, status: int, message: str):
+        super().__init__(message)
+        self.status = status
 
 
 class CasinoApp:
-    """Routes API requests to accounts and the floor. The login and the chosen character are in Flask's session."""
+    """The casino behind the web app: its accounts, the login and the floor. The login and the chosen character are
+    in Flask's session."""
 
     def __init__(self, db: Database, games: list[Game], floor: Floor | None = None):
         self.db = db
@@ -54,119 +60,196 @@ class CasinoApp:
         self.floor = floor or Floor(db, games)
         self._difficulties = [{"key": key, "label": f"{key} - {load_starting_chips(key).total:,} credits"}
                               for key in DIFFICULTIES]
-        self._seated: dict[tuple[str, str], Callable[[Seat, Any], dict[str, Any]]] = {
-            ("GET", "lobby"): lambda seat, data: self.floor.lobby(seat),
-            ("GET", "profile"): lambda seat, data: self.floor.profile(seat),
-            ("GET", "cashier"): lambda seat, data: self.floor.snapshot(seat),
-            ("POST", "start-over"): lambda seat, data: self.floor.start_over(seat),
-            ("POST", "cashier"): self.floor.exchange,
-        }
 
-    def dispatch(self, method: str, path: str, data: Any) -> Reply:
-        try:
-            return self._route(method, [part for part in path.split("/") if part], data)
-        except ApiError as error:
-            return Reply({"error": error.message}, error.status)
-        except AccountError as error:
-            return Reply({"error": str(error)}, 400)
-
-    def _route(self, method: str, parts: list[str], data: Any) -> Reply:
-        if not isinstance(data, dict):
-            raise ApiError(400, "Requests must be JSON objects.")
-        route = (method, "/".join(parts))
-
-        if route == ("GET", "session"):
-            return self._session_reply()
-        if route == ("POST", "register"):
-            self.login.log_in(self.accounts.register(data.get("username"), data.get("password"),
-                                                     data.get("question"), data.get("answer")))
-            return self._session_reply()
-        if route == ("POST", "login"):
-            self.login.log_in(self.accounts.check_login(data.get("username"), data.get("password")))
-            return self._session_reply()
-        if route == ("POST", "portfolio/link"):
-            self.login.link_waiting(data.get("username"), data.get("password"))
-            return self._session_reply()
-        if route == ("POST", "portfolio/new"):
-            self.login.create_waiting()
-            return self._session_reply()
-        if route == ("POST", "reset-question"):
-            return Reply({"question": self.accounts.security_question(data.get("username"))})
-        if route == ("POST", "reset-password"):
-            self.accounts.reset_password(data.get("username"), data.get("answer"), data.get("password"))
-            return Reply({"reset": True})
-        if route == ("POST", "logout"):
-            self.login.log_out()
-            return self._session_reply()
-
-        account = self.login.account()
-        if account is None:
-            raise ApiError(401, "Log in to play.")
-        if route == ("POST", "characters"):
-            session["character_id"] = self.accounts.create_character(account, data.get("name"),
-                                                                     data.get("difficulty")).id
-            return self._session_reply()
-        if route == ("POST", "characters/select"):
-            # With id null the player stands up, to choose again.
-            if data.get("id") is not None and self.accounts.character(account, data["id"]) is None:
-                raise AccountError("That character isn't on your account.")
-            session["character_id"] = data.get("id")
-            return self._session_reply()
-
-        character = self.character()
-        if character is None:
-            raise ApiError(409, "Choose a character first.")
-        seat = self.floor.seat(character)
-        with seat.lock:
-            if route in self._seated:
-                return Reply(self._seated[route](seat, data))
-            if parts[:1] == ["tables"] and len(parts) in (2, 3):
-                key, verb = parts[1], parts[2] if len(parts) == 3 else None
-                if method == "GET" and verb is None:
-                    return Reply(self.floor.table(seat, key))
-                if method == "POST" and verb == "start":
-                    return Reply(self.floor.start(seat, key, data.get("bets")))
-                if method == "POST" and verb == "act":
-                    return Reply(self.floor.act(seat, key, data.get("action")))
-                if method == "POST" and verb == "leave":
-                    return Reply(self.floor.leave(seat, key))
-        raise ApiError(404, "Not found.")
-
-    def answer(self, method: str, path: str, data: Any) -> Reply:
-        """`dispatch`, with any unexpected error logged and turned into a 500 reply."""
-        try:
-            return self.dispatch(method, path, data)
-        except Exception:
-            traceback.print_exc()
-            return Reply({"error": "Something went wrong at the table."}, 500)
-
-    def character(self) -> Character | None:
+    def character(self, account: Account) -> Character | None:
         """The character the logged-in player has sat down as."""
-        account = self.login.account()
-        return account and self.accounts.character(account, session.get("character_id"))
+        return self.accounts.character(account, session.get("character_id"))
 
-    def _session_reply(self) -> Reply:
-        account, character = self.login.account(), self.character()
+    def session_view(self, account: Account | None) -> dict[str, Any]:
         view: dict[str, Any] = {"app": APP_NAME, "user": None, "characters": [],
                                 "portfolio": portfolio_sso.enabled(),
                                 "portfolio_url": portfolio_sso.portfolio_url(),
                                 "portfolio_pending": self.login.waiting_name(),
                                 "questions": QUESTIONS, "username_rule": USERNAME_RULE,
                                 "password_rule": PASSWORD_RULE,
-                                "character": None, "chip_values": CHIP_VALUES, "difficulties": self._difficulties}
+                                "character": None, "chip_values": CHIP_VALUES, "difficulties": self._difficulties,
+                                "max_character_name": MAX_CHARACTER_NAME}
         if account:
-            view["user"] = account.username
+            characters = self.db.list_characters(account.id)
             credits = self.db.character_credits(account.id)
+            seated = session.get("character_id")
+            view["user"] = account.username
             view["characters"] = [{"id": c.id, "name": c.name, "difficulty": c.difficulty, "credits": credits[c.id]}
-                                  for c in self.db.list_characters(account.id)]
-            view["character"] = character.id if character else None
-        return Reply(view)
+                                  for c in characters]
+            view["character"] = seated if any(c.id == seated for c in characters) else None
+        return view
 
 
-def static_file(url_path: str) -> tuple[str, bytes] | None:
+def api_routes(casino: CasinoApp) -> Blueprint:
+    """The JSON API. Each view returns the body of its reply, and anything it refuses is raised and answered by the
+    error handlers at the end."""
+    api = Blueprint("api", __name__)
+
+    def logged_in(view: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+        """Refuses visitors, and hands the view the account."""
+
+        @functools.wraps(view)
+        def gated(**path: str) -> dict[str, Any]:
+            account = casino.login.account()
+            if account is None:
+                raise ApiError(401, "Log in to play.")
+            return view(account, **path)
+
+        return gated
+
+    def seated(view: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+        """Refuses players who haven't chosen a character, and hands the view that character's seat."""
+
+        @logged_in
+        @functools.wraps(view)
+        def gated(account: Account, **path: str) -> dict[str, Any]:
+            character = casino.character(account)
+            if character is None:
+                raise ApiError(409, "Choose a character first.")
+            return view(casino.floor.seat(character), **path)
+
+        return gated
+
+    def route(method: str, rule: str, gate: Callable = lambda view: view) -> Callable:
+        def register(view: Callable[..., dict[str, Any]]) -> Callable[..., dict[str, Any]]:
+            gated = gate(view)
+            api.add_url_rule(rule, view.__name__, lambda **path: json_response(gated(**path)), methods=[method])
+            return view
+
+        return register
+
+    @api.before_request
+    def read_json() -> None:
+        g.sent = {}
+        if request.method == "POST":
+            g.sent = parse_json_body(request.headers.get("Content-Type", ""), request.get_data())
+            if not isinstance(g.sent, dict):
+                raise ApiError(400, "Requests must be JSON objects.")
+
+    def sent(name: str) -> Any:
+        return g.sent.get(name)
+
+    # ------------------------------------------------------------------ anyone
+    @route("GET", "/session")
+    def whoami() -> dict[str, Any]:
+        return casino.session_view(casino.login.account())
+
+    @route("POST", "/register")
+    def register_account() -> dict[str, Any]:
+        casino.login.log_in(casino.accounts.register(sent("username"), sent("password"), sent("question"),
+                                                     sent("answer")))
+        return whoami()
+
+    @route("POST", "/login")
+    def log_in() -> dict[str, Any]:
+        casino.login.log_in(casino.accounts.check_login(sent("username"), sent("password")))
+        return whoami()
+
+    @route("POST", "/portfolio/link")
+    def link_portfolio() -> dict[str, Any]:
+        casino.login.link_waiting(sent("username"), sent("password"))
+        return whoami()
+
+    @route("POST", "/portfolio/new")
+    def new_from_portfolio() -> dict[str, Any]:
+        casino.login.create_waiting()
+        return whoami()
+
+    @route("POST", "/reset-question")
+    def reset_question() -> dict[str, Any]:
+        return {"question": casino.accounts.security_question(sent("username"))}
+
+    @route("POST", "/reset-password")
+    def reset_password() -> dict[str, Any]:
+        casino.accounts.reset_password(sent("username"), sent("answer"), sent("password"))
+        return {"reset": True}
+
+    @route("POST", "/logout")
+    def log_out() -> dict[str, Any]:
+        casino.login.log_out()
+        return whoami()
+
+    # ------------------------------------------------------------------ logged in
+    @route("POST", "/characters", logged_in)
+    def create_character(account: Account) -> dict[str, Any]:
+        session["character_id"] = casino.accounts.create_character(account, sent("name"), sent("difficulty")).id
+        return casino.session_view(account)
+
+    @route("POST", "/characters/select", logged_in)
+    def select_character(account: Account) -> dict[str, Any]:
+        # With id null the player stands up, to choose again.
+        if sent("id") is not None and casino.accounts.character(account, sent("id")) is None:
+            raise AccountError("That character isn't on your account.")
+        session["character_id"] = sent("id")
+        return casino.session_view(account)
+
+    # ------------------------------------------------------------------ seated
+    @route("GET", "/lobby", seated)
+    def lobby(seat: Seat) -> dict[str, Any]:
+        return seat.lobby()
+
+    @route("GET", "/profile", seated)
+    def profile(seat: Seat) -> dict[str, Any]:
+        return seat.profile()
+
+    @route("GET", "/cashier", seated)
+    def cashier(seat: Seat) -> dict[str, Any]:
+        return seat.cashier()
+
+    @route("POST", "/cashier", seated)
+    def exchange(seat: Seat) -> dict[str, Any]:
+        return seat.exchange(g.sent)
+
+    @route("POST", "/start-over", seated)
+    def start_over(seat: Seat) -> dict[str, Any]:
+        return seat.start_over()
+
+    @route("GET", "/tables/<key>", seated)
+    def table(seat: Seat, key: str) -> dict[str, Any]:
+        return seat.table(key)
+
+    @route("POST", "/tables/<key>/start", seated)
+    def start(seat: Seat, key: str) -> dict[str, Any]:
+        return seat.start(key, sent("bets"))
+
+    @route("POST", "/tables/<key>/act", seated)
+    def act(seat: Seat, key: str) -> dict[str, Any]:
+        return seat.act(key, sent("action"))
+
+    @route("POST", "/tables/<key>/leave", seated)
+    def leave(seat: Seat, key: str) -> dict[str, Any]:
+        return seat.leave(key)
+
+    # ------------------------------------------------------------------ refusals
+    @api.route("/", defaults={"path": ""}, methods=["GET", "POST"])
+    @api.route("/<path:path>", methods=["GET", "POST"])
+    def nowhere(path: str) -> Response:
+        raise ApiError(404, "Not found.")
+
+    @api.errorhandler(ApiError)
+    def refused_request(error: ApiError) -> Response:
+        return json_response({"error": str(error)}, error.status)
+
+    for refusal, status in REFUSALS.items():
+        api.register_error_handler(refusal, lambda error, status=status: json_response({"error": str(error)}, status))
+
+    @api.errorhandler(Exception)
+    def failed(error: Exception) -> Response:
+        traceback.print_exc()
+        return json_response({"error": "Something went wrong at the table."}, 500)
+
+    return api
+
+
+def static_file(static_dir: Path, url_path: str) -> tuple[str, bytes] | None:
     """Content type and bytes of a client file, or None if the path is outside the static folder or not served."""
-    path = (STATIC_DIR / (url_path.lstrip("/") or "index.html")).resolve()
-    if STATIC_DIR not in path.parents or not path.is_file() or path.suffix not in MIME_TYPES:
+    path = (static_dir / (url_path.lstrip("/") or "index.html")).resolve()
+    if static_dir not in path.parents or not path.is_file() or path.suffix not in MIME_TYPES:
         return None
     return MIME_TYPES[path.suffix], path.read_bytes()
 
@@ -209,14 +292,14 @@ def drain(length: int) -> None:
         remaining -= len(chunk)
 
 
-def open_casino() -> CasinoApp:
-    """The casino in the configured database, with every table loaded."""
-    db = Database(DB_PATH)
+def open_casino(db_path: Path = DB_PATH) -> CasinoApp:
+    """The casino in a database, the configured one unless another is given, with every table loaded."""
+    db = Database(db_path)
     db.initialize(ACHIEVEMENTS_PATH)
     return CasinoApp(db, load_games(TABLES_DIR))
 
 
-def create_app(casino: CasinoApp | None = None) -> Flask:
+def create_app(casino: CasinoApp | None = None, coverage_dir: Path = COVERAGE_DIR) -> Flask:
     """The web app around a casino. With no casino it opens the one in the configured database."""
     if casino is None:
         casino = open_casino()
@@ -252,17 +335,7 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
         response.headers.update(COMMON_HEADERS)
         return response
 
-    @app.route("/api/", defaults={"path": ""}, methods=["GET", "POST"])
-    @app.route("/api/<path:path>", methods=["GET", "POST"])
-    def api(path: str) -> Response:
-        data: Any = {}
-        if request.method == "POST":
-            try:
-                data = parse_json_body(request.headers.get("Content-Type", ""), request.get_data())
-            except ApiError as error:
-                return json_response({"error": error.message}, error.status)
-        reply = casino.answer(request.method, path, data)
-        return json_response(reply.body, reply.status)
+    app.register_blueprint(api_routes(casino), url_prefix="/api")
 
     @app.get("/coverage/", defaults={"path": ""})
     @app.get("/coverage/<path:path>")
@@ -270,14 +343,14 @@ def create_app(casino: CasinoApp | None = None) -> Flask:
         """The test coverage reports. Their pages run inline scripts, so they are served without the client's CSP."""
         if not path or path.endswith("/"):
             path += "index.html"
-        return send_from_directory(COVERAGE_DIR, path)
+        return send_from_directory(coverage_dir, path)
 
     @app.route("/", defaults={"path": ""}, methods=["GET", "POST"])
     @app.route("/<path:path>", methods=["GET", "POST"])
     def client(path: str) -> Response:
         if request.method == "POST":
             return json_response({"error": "Not found."}, 404)
-        found = static_file(path)
+        found = static_file(STATIC_DIR, path)
         if found is None:
             return Response(b"Not found", 404, content_type="text/plain; charset=utf-8")
         content_type, payload = found

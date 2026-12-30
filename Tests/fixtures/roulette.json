@@ -1,0 +1,635 @@
+{
+  "seat": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "roulette",
+      "game": "roulette",
+      "title": "Roulette",
+      "description": "The Vegas double-zero wheel: 0 and 00 both belong to the house.",
+      "min_bet": 1,
+      "max_bet": 5000,
+      "min_buy_in": 1,
+      "rules": [
+        [
+          "The wheel has 38 pockets: 1-36 in red and black, plus 0 and 00 in green.",
+          "Place any number of bets, then spin. Every bet on the winning pocket pays.",
+          "The green zero pockets only pay straight-up bets on that zero. Every other bet loses."
+        ],
+        [
+          "Click a number to bet on it straight up. The boxes around the numbers are the outside bets.",
+          "Red, Black, Odd, Even, 1 to 18 and 19 to 36 each cover half of the numbers 1-36.",
+          "1st 12, 2nd 12 and 3rd 12 are the dozens: 1-12, 13-24 and 25-36. A dozen pays 2:1.",
+          "The three '2 to 1' boxes at the end of the rows are column bets. Each covers the 12 numbers in its row and pays 2:1, which is what the box says."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": null,
+          "rows": [
+            [
+              "Straight up: a single number",
+              "35:1"
+            ],
+            [
+              "Red or Black",
+              "1:1"
+            ],
+            [
+              "Odd or Even",
+              "1:1"
+            ],
+            [
+              "Low (1-18) or High (19-36)",
+              "1:1"
+            ],
+            [
+              "Dozen: 1st 12, 2nd 12 or 3rd 12",
+              "2:1"
+            ],
+            [
+              "Column: a '2 to 1' box",
+              "2:1"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "wheel": [
+          "0",
+          "28",
+          "9",
+          "26",
+          "30",
+          "11",
+          "7",
+          "20",
+          "32",
+          "17",
+          "5",
+          "22",
+          "34",
+          "15",
+          "3",
+          "24",
+          "36",
+          "13",
+          "1",
+          "00",
+          "27",
+          "10",
+          "25",
+          "29",
+          "12",
+          "8",
+          "19",
+          "31",
+          "18",
+          "6",
+          "21",
+          "33",
+          "16",
+          "4",
+          "23",
+          "35",
+          "14",
+          "2"
+        ],
+        "spots": [
+          {
+            "key": "0",
+            "name": "0",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "green"
+          },
+          {
+            "key": "28",
+            "name": "28",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "9",
+            "name": "9",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "26",
+            "name": "26",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "30",
+            "name": "30",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "11",
+            "name": "11",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "7",
+            "name": "7",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "20",
+            "name": "20",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "32",
+            "name": "32",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "17",
+            "name": "17",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "5",
+            "name": "5",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "22",
+            "name": "22",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "34",
+            "name": "34",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "15",
+            "name": "15",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "3",
+            "name": "3",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "24",
+            "name": "24",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "36",
+            "name": "36",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "13",
+            "name": "13",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "1",
+            "name": "1",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "00",
+            "name": "00",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "green"
+          },
+          {
+            "key": "27",
+            "name": "27",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "10",
+            "name": "10",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "25",
+            "name": "25",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "29",
+            "name": "29",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "12",
+            "name": "12",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "8",
+            "name": "8",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "19",
+            "name": "19",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "31",
+            "name": "31",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "18",
+            "name": "18",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "6",
+            "name": "6",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "21",
+            "name": "21",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "33",
+            "name": "33",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "16",
+            "name": "16",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "4",
+            "name": "4",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "23",
+            "name": "23",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "35",
+            "name": "35",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "14",
+            "name": "14",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "red"
+          },
+          {
+            "key": "2",
+            "name": "2",
+            "pays": "35:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": "black"
+          },
+          {
+            "key": "red",
+            "name": "Red",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "black",
+            "name": "Black",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "odd",
+            "name": "Odd",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "even",
+            "name": "Even",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "low",
+            "name": "1 to 18",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "high",
+            "name": "19 to 36",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "dozen1",
+            "name": "1st 12",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "dozen2",
+            "name": "2nd 12",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "dozen3",
+            "name": "3rd 12",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "column1",
+            "name": "2 to 1",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "column2",
+            "name": "2 to 1",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          },
+          {
+            "key": "column3",
+            "name": "2 to 1",
+            "pays": "2:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true,
+            "color": null
+          }
+        ]
+      }
+    },
+    "betting": {},
+    "round": null
+  },
+  "finished": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1355,
+      "chips": {
+        "White": 25,
+        "Red": 11,
+        "Green": 7,
+        "Black": 6,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "Round and Round",
+        "description": "Win a Roulette bet"
+      },
+      {
+        "display_name": "Straight Up!",
+        "description": "Win a straight-up bet on a single number"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "pocket": "17",
+      "color": "black",
+      "result": {
+        "net": 355,
+        "notes": [
+          "The ball lands on 17 black."
+        ],
+        "settlements": [
+          {
+            "label": "Straight up (17)",
+            "amount": 10,
+            "result": "win",
+            "ratio": "35:1",
+            "returned": 360,
+            "net": 350
+          },
+          {
+            "label": "Dozen (2)",
+            "amount": 5,
+            "result": "win",
+            "ratio": "2:1",
+            "returned": 15,
+            "net": 10
+          },
+          {
+            "label": "Red/Black (Red)",
+            "amount": 5,
+            "result": "lose",
+            "ratio": null,
+            "returned": 0,
+            "net": -5
+          }
+        ]
+      }
+    },
+    "betting": {}
+  }
+}

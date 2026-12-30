@@ -1,4 +1,5 @@
-"""Shared test fixtures: a throwaway database, seeded sessions, stacked shoes, a seated player and a real server."""
+"""Shared test fixtures: a throwaway database, seeded sessions, stacked shoes, a floor, a seated player and a real
+server."""
 from __future__ import annotations
 
 import json
@@ -8,6 +9,7 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
+from dataclasses import replace
 from http.cookiejar import CookieJar
 from pathlib import Path
 from urllib.parse import urlencode
@@ -19,22 +21,25 @@ from casino.accounts import Accounts
 from casino.config import ACHIEVEMENTS_PATH, TABLES_DIR, load_starting_chips
 from casino.engine.cards import Shoe
 from casino.engine.chips import Chips
-from casino.engine.db import Character, Database
+from casino.engine.db import Database
 from casino.engine.game import Game, Round, TableConfig
 from casino.engine.session import Session
 from casino.engine.wallet import Wallet
 from casino.games import load_games
-from casino.web.floor import Floor, Seat
+from casino.web.floor import Floor
 from casino.web.server import CasinoApp, create_app, make_server
 
 COOKIE = "casino_session"
 PASSWORD = "hunter-22"
-SECURITY = (QUESTIONS[0], "rex")
 SECURITY_BODY = {"question": QUESTIONS[0], "answer": "rex"}
+# A blackjack shoe that deals the player 16 against the dealer's 16, with a ten for whoever draws next.
+BLACKJACK_16 = ["10S", "9C", "6H", "7D", "10C"]
 
 
-def table(filename: str) -> TableConfig:
-    return TableConfig.from_file(TABLES_DIR / filename)
+def table(filename: str, **settings) -> TableConfig:
+    """A table from its file, with any settings given here in place of the file's."""
+    config = TableConfig.from_file(TABLES_DIR / filename)
+    return replace(config, settings={**config.settings, **settings})
 
 
 def play(game: Game, session: Session, bets: dict, *actions: str) -> Round:
@@ -128,14 +133,48 @@ class DatabaseTestCase(unittest.TestCase):
     def unlocked(self, session: Session) -> set[str]:
         return {a.name for a in self.db.achievements(session.character.id) if a.unlocked}
 
+    def open_stakes(self, character_id: int) -> int:
+        """The credits on record as sitting on tables for a character's rounds in progress."""
+        with self.db.connect() as conn:
+            return conn.execute("SELECT COALESCE(SUM(amount), 0) FROM OpenStakes WHERE character_id = ?",
+                                (character_id,)).fetchone()[0]
 
-class AppTestCase(DatabaseTestCase):
-    """A CasinoApp with seeded randomness and one logged-in, seated player, whose browser is self.player."""
+
+class FloorTestCase(DatabaseTestCase):
+    """A floor with seeded randomness, whose shoes a test can stack."""
 
     def setUp(self):
         super().setUp()
-        self.games = load_games(TABLES_DIR)
-        self.app = CasinoApp(self.db, self.games, Floor(self.db, self.games, rng_factory=lambda: random.Random(7)))
+        self.games = self.tables()
+        self._stacked = None
+        self._fixed = None
+        self._shuffler = random.Random(7)
+        self.floor = Floor(self.db, self.games, rng_factory=self._rng, shoe_factory=self._shoe)
+
+    def tables(self) -> list[Game]:
+        return load_games(TABLES_DIR)
+
+    def _shoe(self, decks: int) -> Shoe:
+        return Shoe.stacked(self._stacked) if self._stacked else Shoe.shuffled(decks, self._shuffler)
+
+    def _rng(self) -> random.Random:
+        return random.Random(7) if self._fixed is None else FixedRng(self._fixed)
+
+    def stack(self, cards):
+        """Every shoe opened from now on deals these cards, in this order."""
+        self._stacked = cards
+
+    def fix(self, value):
+        """Every character who sits down from now on draws this number or pocket, whatever the table."""
+        self._fixed = value
+
+
+class AppTestCase(FloorTestCase):
+    """A CasinoApp on that floor with one logged-in, seated player, whose browser is self.player."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = CasinoApp(self.db, self.games, self.floor)
         self.flask = create_app(self.app)
         self.player = self.signup("Ronovo", "Ronovo Ronove", "Medium")
         self.character_id = self.call("GET", "session")["character"]
@@ -166,12 +205,15 @@ class AppTestCase(DatabaseTestCase):
         self.assertEqual(reply.status_code, status, reply.get_data(as_text=True))
         return reply.get_json()
 
-    def character(self) -> Character:
-        """The seated player's character."""
-        return next(c for c in self.db.list_characters(self.owner.id + 1) if c.id == self.character_id)
+    def sit(self, key, **call):
+        return self.call("GET", f"tables/{key}", **call)
 
-    def seat(self) -> Seat:
-        return self.app.floor.seat(self.character())
+    def start(self, key, bets, **call):
+        return self.call("POST", f"tables/{key}/start", {"bets": bets}, **call)
 
-    def stack(self, cards):
-        self.seat().session.shoe_factory = lambda decks: Shoe.stacked(cards)
+    def act(self, key, action, **call):
+        return self.call("POST", f"tables/{key}/act", {"action": action}, **call)
+
+    def credits(self) -> int:
+        """What the seated player's rack is worth."""
+        return self.call("GET", "cashier")["player"]["credits"]

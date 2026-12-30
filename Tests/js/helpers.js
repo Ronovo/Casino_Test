@@ -1,42 +1,41 @@
 import { vi } from 'vitest';
+import { tableContext } from '../../casino/web/static/js/table.js';
+import lobby from '../fixtures/lobby.json';
+import sessions from '../fixtures/session.json';
 
-export const CHIP_VALUES = { White: 1, Red: 5, Green: 25, Black: 100, Purple: 500, Orange: 1000 };
+export const CHIP_VALUES = sessions.visitor.chip_values;
 
+/* The seated player as the server describes them, with anything given here in place of the server's. */
 export function player(overrides = {}) {
-  return {
-    name: 'Lucky', difficulty: 'Medium', credits: 1000, broke: false,
-    chips: { White: 25, Red: 10, Green: 5, Black: 3, Purple: 1, Orange: 0 }, ...overrides,
-  };
+  return { ...lobby.fresh.player, ...overrides };
 }
 
-/* A table screen's ctx, as app.js builds it, with spies in place of the server calls. */
-export function makeCtx({ table = {}, betting = null, round = null, credits = 1000, chip = 5, local = {} } = {}) {
-  const ctx = {
-    table: { title: 'Test Table', min_bet: 1, max_bet: 100, layout: {}, ...table },
-    betting,
-    round,
-    player: player({ credits }),
-    chipValues: CHIP_VALUES,
-    local: { stakes: {}, chip, cards: {}, shown: false, lastBets: null, ...local },
-    busy: false,
-    toast: vi.fn(),
-    rerender: vi.fn(),
-    start: vi.fn(),
-    act: vi.fn(),
-    repeat: vi.fn(),
-    newRound: vi.fn(),
-  };
-  return ctx;
+/* A table screen's ctx with spies in place of its calls to the server. `visit` and `drawn` add to the state it
+   starts with. */
+export function makeCtx({ table = {}, betting = null, round = null, credits = 1000, chip = 5, visit = {}, drawn = {} } = {}) {
+  const seat = { table: { title: 'Test Table', min_bet: 1, max_bet: 100, layout: {}, ...table }, betting, round,
+    player: player({ credits }) };
+  const ctx = tableContext(seat, CHIP_VALUES, { toast: vi.fn() });
+  Object.assign(ctx.visit, { chip, ...visit });
+  Object.assign(ctx.drawn, drawn);
+  return Object.assign(ctx, { rerender: vi.fn(), start: vi.fn(), act: vi.fn(), repeat: vi.fn(), newRound: vi.fn() });
 }
 
-export function card(text) {
-  return { rank: text.slice(0, -1), suit: text.slice(-1) };
+export function spot(key, overrides = {}) {
+  return { key, name: key, pays: null, takes: 1, holds: 0, placed: true, ...overrides };
 }
 
 export function mount() {
   const el = document.createElement('div');
   document.body.append(el);
   return el;
+}
+
+/* Lets the requests and renders that are already under way finish. */
+export async function settle() {
+  for (let i = 0; i < 8; i += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
 }
 
 export function click(el) {
@@ -60,7 +59,9 @@ export function fakeServer(routes = {}) {
     const body = options.body === undefined ? undefined : JSON.parse(options.body);
     calls.push({ method, path, body });
     const handler = routes[`${method} ${path}`];
-    if (!handler) return reply(404, { error: 'Not found.' });
+    if (!handler) {
+      return reply(404, { error: 'Not found.' });
+    }
     const result = typeof handler === 'function' ? await handler(body) : handler;
     return typeof result?.json === 'function' ? result : reply(200, result);
   });

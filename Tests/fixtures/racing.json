@@ -1,0 +1,2586 @@
+{
+  "seat": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "horse_racing",
+      "game": "racing",
+      "title": "Ronovo Downs: Horse Racing",
+      "description": "Eight horses, a 40-race season and stewards who weigh down anyone winning too much.",
+      "min_bet": 1,
+      "max_bet": 5000,
+      "min_buy_in": 1,
+      "rules": [
+        [
+          "8 horses race a 40-race season for the racing championship.",
+          "Before each race, bet on as many horses as you like, in as many ways as you like:",
+          "Win: your horse finishes first.",
+          "Place: your horse finishes first or second.",
+          "Show: your horse finishes in the first three.",
+          "The odds on the board are fixed when you bet. A bet marked '-' is too likely to be worth a price."
+        ],
+        [
+          "Every horse has a base rating, a preferred trip (sprinter or stayer) and a preferred surface (firm ground or mud). Each race draws a distance and a going, so the favorite changes.",
+          "On the day, each horse runs to its rating plus or minus some luck. The better horse usually wins, but not always, and the odds are worked out from exactly that mix.",
+          "Running style only changes how the race unfolds: front-runners lead early, closers finish fast."
+        ],
+        [
+          "Points: 10 for 1st, 5 for 2nd, 3 for 3rd, 1 for 4th.",
+          "The points leader after race 40 is champion, and a new season begins.",
+          "Handicapping: after every race the stewards look at each horse's last 8 runs. A horse that wins with 2 or more wins in that span is winning too much and carries 6 lb more, up to 30 lb. A weighted horse sheds 1 lb each time it finishes outside the first three.",
+          "Every pound costs 0.5 rating points, so champions get reeled in."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": "Bets",
+          "rows": [
+            [
+              "Win",
+              "1st"
+            ],
+            [
+              "Place",
+              "1st or 2nd"
+            ],
+            [
+              "Show",
+              "1st, 2nd or 3rd"
+            ]
+          ]
+        },
+        {
+          "title": "Odds",
+          "rows": [
+            [
+              "Set from each horse's real chance",
+              "less 15% for the house"
+            ],
+            [
+              "Longest price",
+              "99:1"
+            ],
+            [
+              "Shortest price",
+              "1:20"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "season_length": 40,
+        "bets": [
+          {
+            "key": "win",
+            "name": "Win"
+          },
+          {
+            "key": "place",
+            "name": "Place"
+          },
+          {
+            "key": "show",
+            "name": "Show"
+          }
+        ]
+      }
+    },
+    "betting": {
+      "season": 1,
+      "race": 1,
+      "champion": null,
+      "conditions": {
+        "distance": 8,
+        "going": "Good"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "midnight_ledger:win",
+              "name": "Win (Midnight Ledger)",
+              "pays": "6:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "midnight_ledger:place",
+              "name": "Place (Midnight Ledger)",
+              "pays": "1:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "midnight_ledger:show",
+              "name": "Show (Midnight Ledger)",
+              "pays": null,
+              "takes": 1,
+              "holds": 0,
+              "placed": false
+            }
+          }
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "copper_kettle:win",
+              "name": "Win (Copper Kettle)",
+              "pays": "7:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "copper_kettle:place",
+              "name": "Place (Copper Kettle)",
+              "pays": "6:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "copper_kettle:show",
+              "name": "Show (Copper Kettle)",
+              "pays": "2:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "gale_warning:win",
+              "name": "Win (Gale Warning)",
+              "pays": "5:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "gale_warning:place",
+              "name": "Place (Gale Warning)",
+              "pays": "9:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "gale_warning:show",
+              "name": "Show (Gale Warning)",
+              "pays": "4:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "ronovos_pride:win",
+              "name": "Win (Ronovo's Pride)",
+              "pays": "7:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "ronovos_pride:place",
+              "name": "Place (Ronovo's Pride)",
+              "pays": "5:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "ronovos_pride:show",
+              "name": "Show (Ronovo's Pride)",
+              "pays": "6:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "second_breakfast:win",
+              "name": "Win (Second Breakfast)",
+              "pays": "9:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "second_breakfast:place",
+              "name": "Place (Second Breakfast)",
+              "pays": "7:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "second_breakfast:show",
+              "name": "Show (Second Breakfast)",
+              "pays": "8:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "paper_tiger:win",
+              "name": "Win (Paper Tiger)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "paper_tiger:place",
+              "name": "Place (Paper Tiger)",
+              "pays": "4:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "paper_tiger:show",
+              "name": "Show (Paper Tiger)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "mudlark:win",
+              "name": "Win (Mudlark)",
+              "pays": "25:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "mudlark:place",
+              "name": "Place (Mudlark)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "mudlark:show",
+              "name": "Show (Mudlark)",
+              "pays": "6:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "slow_clap:win",
+              "name": "Win (Slow Clap)",
+              "pays": "40:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "slow_clap:place",
+              "name": "Place (Slow Clap)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "slow_clap:show",
+              "name": "Show (Slow Clap)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        }
+      ],
+      "standings": [
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        }
+      ]
+    },
+    "round": null
+  },
+  "card": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 996,
+      "chips": {
+        "White": 21,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "horse_racing",
+      "game": "racing",
+      "title": "Ronovo Downs: Horse Racing",
+      "description": "Eight horses, a 40-race season and stewards who weigh down anyone winning too much.",
+      "min_bet": 1,
+      "max_bet": 5000,
+      "min_buy_in": 1,
+      "rules": [
+        [
+          "8 horses race a 40-race season for the racing championship.",
+          "Before each race, bet on as many horses as you like, in as many ways as you like:",
+          "Win: your horse finishes first.",
+          "Place: your horse finishes first or second.",
+          "Show: your horse finishes in the first three.",
+          "The odds on the board are fixed when you bet. A bet marked '-' is too likely to be worth a price."
+        ],
+        [
+          "Every horse has a base rating, a preferred trip (sprinter or stayer) and a preferred surface (firm ground or mud). Each race draws a distance and a going, so the favorite changes.",
+          "On the day, each horse runs to its rating plus or minus some luck. The better horse usually wins, but not always, and the odds are worked out from exactly that mix.",
+          "Running style only changes how the race unfolds: front-runners lead early, closers finish fast."
+        ],
+        [
+          "Points: 10 for 1st, 5 for 2nd, 3 for 3rd, 1 for 4th.",
+          "The points leader after race 40 is champion, and a new season begins.",
+          "Handicapping: after every race the stewards look at each horse's last 8 runs. A horse that wins with 2 or more wins in that span is winning too much and carries 6 lb more, up to 30 lb. A weighted horse sheds 1 lb each time it finishes outside the first three.",
+          "Every pound costs 0.5 rating points, so champions get reeled in."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": "Bets",
+          "rows": [
+            [
+              "Win",
+              "1st"
+            ],
+            [
+              "Place",
+              "1st or 2nd"
+            ],
+            [
+              "Show",
+              "1st, 2nd or 3rd"
+            ]
+          ]
+        },
+        {
+          "title": "Odds",
+          "rows": [
+            [
+              "Set from each horse's real chance",
+              "less 15% for the house"
+            ],
+            [
+              "Longest price",
+              "99:1"
+            ],
+            [
+              "Shortest price",
+              "1:20"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "season_length": 40,
+        "bets": [
+          {
+            "key": "win",
+            "name": "Win"
+          },
+          {
+            "key": "place",
+            "name": "Place"
+          },
+          {
+            "key": "show",
+            "name": "Show"
+          }
+        ]
+      }
+    },
+    "betting": {
+      "season": 1,
+      "race": 7,
+      "champion": null,
+      "conditions": {
+        "distance": 5,
+        "going": "Firm"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [
+            3,
+            2,
+            4,
+            1,
+            2,
+            2
+          ],
+          "spots": {
+            "win": {
+              "key": "midnight_ledger:win",
+              "name": "Win (Midnight Ledger)",
+              "pays": "3:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "midnight_ledger:place",
+              "name": "Place (Midnight Ledger)",
+              "pays": "2:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "midnight_ledger:show",
+              "name": "Show (Midnight Ledger)",
+              "pays": null,
+              "takes": 1,
+              "holds": 0,
+              "placed": false
+            }
+          }
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 0,
+          "recent": [
+            5,
+            3,
+            5,
+            2,
+            1,
+            3
+          ],
+          "spots": {
+            "win": {
+              "key": "copper_kettle:win",
+              "name": "Win (Copper Kettle)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "copper_kettle:place",
+              "name": "Place (Copper Kettle)",
+              "pays": "3:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "copper_kettle:show",
+              "name": "Show (Copper Kettle)",
+              "pays": "1:10",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 6,
+          "recent": [
+            2,
+            6,
+            1,
+            4,
+            3,
+            1
+          ],
+          "spots": {
+            "win": {
+              "key": "gale_warning:win",
+              "name": "Win (Gale Warning)",
+              "pays": "30:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "gale_warning:place",
+              "name": "Place (Gale Warning)",
+              "pays": "12:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "gale_warning:show",
+              "name": "Show (Gale Warning)",
+              "pays": "7:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [
+            6,
+            4,
+            7,
+            3,
+            5,
+            7
+          ],
+          "spots": {
+            "win": {
+              "key": "ronovos_pride:win",
+              "name": "Win (Ronovo's Pride)",
+              "pays": "8:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "ronovos_pride:place",
+              "name": "Place (Ronovo's Pride)",
+              "pays": "3:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "ronovos_pride:show",
+              "name": "Show (Ronovo's Pride)",
+              "pays": "7:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [
+            4,
+            1,
+            6,
+            6,
+            6,
+            5
+          ],
+          "spots": {
+            "win": {
+              "key": "second_breakfast:win",
+              "name": "Win (Second Breakfast)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "second_breakfast:place",
+              "name": "Place (Second Breakfast)",
+              "pays": "9:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "second_breakfast:show",
+              "name": "Show (Second Breakfast)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "recent": [
+            1,
+            5,
+            8,
+            5,
+            4,
+            4
+          ],
+          "spots": {
+            "win": {
+              "key": "paper_tiger:win",
+              "name": "Win (Paper Tiger)",
+              "pays": "3:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "paper_tiger:place",
+              "name": "Place (Paper Tiger)",
+              "pays": "1:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "paper_tiger:show",
+              "name": "Show (Paper Tiger)",
+              "pays": "1:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [
+            7,
+            7,
+            2,
+            8,
+            8,
+            8
+          ],
+          "spots": {
+            "win": {
+              "key": "mudlark:win",
+              "name": "Win (Mudlark)",
+              "pays": "60:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "mudlark:place",
+              "name": "Place (Mudlark)",
+              "pays": "25:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "mudlark:show",
+              "name": "Show (Mudlark)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "recent": [
+            8,
+            8,
+            3,
+            7,
+            7,
+            6
+          ],
+          "spots": {
+            "win": {
+              "key": "slow_clap:win",
+              "name": "Win (Slow Clap)",
+              "pays": "99:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "slow_clap:place",
+              "name": "Place (Slow Clap)",
+              "pays": "50:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "slow_clap:show",
+              "name": "Show (Slow Clap)",
+              "pays": "30:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        }
+      ],
+      "standings": [
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 6,
+          "firsts": 2,
+          "seconds": 1,
+          "thirds": 1,
+          "points": 29,
+          "weight": 6,
+          "recent": [
+            2,
+            6,
+            1,
+            4,
+            3,
+            1
+          ]
+        },
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 6,
+          "firsts": 1,
+          "seconds": 3,
+          "thirds": 1,
+          "points": 29,
+          "weight": 0,
+          "recent": [
+            3,
+            2,
+            4,
+            1,
+            2,
+            2
+          ]
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 6,
+          "firsts": 1,
+          "seconds": 1,
+          "thirds": 2,
+          "points": 21,
+          "weight": 0,
+          "recent": [
+            5,
+            3,
+            5,
+            2,
+            1,
+            3
+          ]
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 6,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 12,
+          "weight": 0,
+          "recent": [
+            1,
+            5,
+            8,
+            5,
+            4,
+            4
+          ]
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 6,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 11,
+          "weight": 0,
+          "recent": [
+            4,
+            1,
+            6,
+            6,
+            6,
+            5
+          ]
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 6,
+          "firsts": 0,
+          "seconds": 1,
+          "thirds": 0,
+          "points": 5,
+          "weight": 0,
+          "recent": [
+            7,
+            7,
+            2,
+            8,
+            8,
+            8
+          ]
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 6,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 4,
+          "weight": 0,
+          "recent": [
+            6,
+            4,
+            7,
+            3,
+            5,
+            7
+          ]
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 6,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 3,
+          "weight": 0,
+          "recent": [
+            8,
+            8,
+            3,
+            7,
+            7,
+            6
+          ]
+        }
+      ]
+    },
+    "round": null
+  },
+  "finished": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1003,
+      "chips": {
+        "White": 23,
+        "Red": 11,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "race": {
+        "season": 1,
+        "number": 7,
+        "distance": 5,
+        "going": "Firm"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 0,
+          "position": 1,
+          "time": 61.0,
+          "lengths": 0.0
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 0,
+          "position": 2,
+          "time": 61.36,
+          "lengths": 2.1
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 6,
+          "position": 4,
+          "time": 61.73,
+          "lengths": 4.3
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "position": 6,
+          "time": 62.05,
+          "lengths": 6.2
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 0,
+          "position": 5,
+          "time": 61.73,
+          "lengths": 4.3
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "position": 3,
+          "time": 61.45,
+          "lengths": 2.7
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 0,
+          "position": 7,
+          "time": 62.54,
+          "lengths": 9.1
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "position": 8,
+          "time": 62.94,
+          "lengths": 11.4
+        }
+      ],
+      "standings": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 7,
+          "firsts": 2,
+          "seconds": 3,
+          "thirds": 1,
+          "points": 39,
+          "weight": 6,
+          "recent": [
+            3,
+            2,
+            4,
+            1,
+            2,
+            2,
+            1
+          ]
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 7,
+          "firsts": 2,
+          "seconds": 1,
+          "thirds": 1,
+          "points": 30,
+          "weight": 5,
+          "recent": [
+            2,
+            6,
+            1,
+            4,
+            3,
+            1,
+            4
+          ]
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 2,
+          "thirds": 2,
+          "points": 26,
+          "weight": 0,
+          "recent": [
+            5,
+            3,
+            5,
+            2,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 15,
+          "weight": 0,
+          "recent": [
+            1,
+            5,
+            8,
+            5,
+            4,
+            4,
+            3
+          ]
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 11,
+          "weight": 0,
+          "recent": [
+            4,
+            1,
+            6,
+            6,
+            6,
+            5,
+            5
+          ]
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 1,
+          "thirds": 0,
+          "points": 5,
+          "weight": 0,
+          "recent": [
+            7,
+            7,
+            2,
+            8,
+            8,
+            8,
+            7
+          ]
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 4,
+          "weight": 0,
+          "recent": [
+            6,
+            4,
+            7,
+            3,
+            5,
+            7,
+            6
+          ]
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 3,
+          "weight": 0,
+          "recent": [
+            8,
+            8,
+            3,
+            7,
+            7,
+            6,
+            8
+          ]
+        }
+      ],
+      "season_over": null,
+      "result": {
+        "net": 7,
+        "notes": [
+          "Midnight Ledger wins by 2.1 lengths.",
+          "Stewards: Midnight Ledger goes from +0 lb to +6 lb.",
+          "Stewards: Gale Warning goes from +6 lb to +5 lb."
+        ],
+        "settlements": [
+          {
+            "label": "Win (Midnight Ledger)",
+            "amount": 5,
+            "result": "win",
+            "ratio": "3:2",
+            "returned": 12,
+            "net": 7
+          }
+        ]
+      }
+    },
+    "betting": {
+      "season": 1,
+      "race": 8,
+      "champion": null,
+      "conditions": {
+        "distance": 5,
+        "going": "Soft"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 6,
+          "recent": [
+            3,
+            2,
+            4,
+            1,
+            2,
+            2,
+            1
+          ],
+          "spots": {
+            "win": {
+              "key": "midnight_ledger:win",
+              "name": "Win (Midnight Ledger)",
+              "pays": "7:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "midnight_ledger:place",
+              "name": "Place (Midnight Ledger)",
+              "pays": "6:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "midnight_ledger:show",
+              "name": "Show (Midnight Ledger)",
+              "pays": "2:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 0,
+          "recent": [
+            5,
+            3,
+            5,
+            2,
+            1,
+            3,
+            2
+          ],
+          "spots": {
+            "win": {
+              "key": "copper_kettle:win",
+              "name": "Win (Copper Kettle)",
+              "pays": "1:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "copper_kettle:place",
+              "name": "Place (Copper Kettle)",
+              "pays": "1:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "copper_kettle:show",
+              "name": "Show (Copper Kettle)",
+              "pays": null,
+              "takes": 1,
+              "holds": 0,
+              "placed": false
+            }
+          }
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 5,
+          "recent": [
+            2,
+            6,
+            1,
+            4,
+            3,
+            1,
+            4
+          ],
+          "spots": {
+            "win": {
+              "key": "gale_warning:win",
+              "name": "Win (Gale Warning)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "gale_warning:place",
+              "name": "Place (Gale Warning)",
+              "pays": "4:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "gale_warning:show",
+              "name": "Show (Gale Warning)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [
+            6,
+            4,
+            7,
+            3,
+            5,
+            7,
+            6
+          ],
+          "spots": {
+            "win": {
+              "key": "ronovos_pride:win",
+              "name": "Win (Ronovo's Pride)",
+              "pays": "5:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "ronovos_pride:place",
+              "name": "Place (Ronovo's Pride)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "ronovos_pride:show",
+              "name": "Show (Ronovo's Pride)",
+              "pays": "4:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [
+            4,
+            1,
+            6,
+            6,
+            6,
+            5,
+            5
+          ],
+          "spots": {
+            "win": {
+              "key": "second_breakfast:win",
+              "name": "Win (Second Breakfast)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "second_breakfast:place",
+              "name": "Place (Second Breakfast)",
+              "pays": "6:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "second_breakfast:show",
+              "name": "Show (Second Breakfast)",
+              "pays": "3:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "recent": [
+            1,
+            5,
+            8,
+            5,
+            4,
+            4,
+            3
+          ],
+          "spots": {
+            "win": {
+              "key": "paper_tiger:win",
+              "name": "Win (Paper Tiger)",
+              "pays": "6:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "paper_tiger:place",
+              "name": "Place (Paper Tiger)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "paper_tiger:show",
+              "name": "Show (Paper Tiger)",
+              "pays": "1:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [
+            7,
+            7,
+            2,
+            8,
+            8,
+            8,
+            7
+          ],
+          "spots": {
+            "win": {
+              "key": "mudlark:win",
+              "name": "Win (Mudlark)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "mudlark:place",
+              "name": "Place (Mudlark)",
+              "pays": "6:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "mudlark:show",
+              "name": "Show (Mudlark)",
+              "pays": "3:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "recent": [
+            8,
+            8,
+            3,
+            7,
+            7,
+            6,
+            8
+          ],
+          "spots": {
+            "win": {
+              "key": "slow_clap:win",
+              "name": "Win (Slow Clap)",
+              "pays": "60:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "slow_clap:place",
+              "name": "Place (Slow Clap)",
+              "pays": "25:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "slow_clap:show",
+              "name": "Show (Slow Clap)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        }
+      ],
+      "standings": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 7,
+          "firsts": 2,
+          "seconds": 3,
+          "thirds": 1,
+          "points": 39,
+          "weight": 6,
+          "recent": [
+            3,
+            2,
+            4,
+            1,
+            2,
+            2,
+            1
+          ]
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 7,
+          "firsts": 2,
+          "seconds": 1,
+          "thirds": 1,
+          "points": 30,
+          "weight": 5,
+          "recent": [
+            2,
+            6,
+            1,
+            4,
+            3,
+            1,
+            4
+          ]
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 2,
+          "thirds": 2,
+          "points": 26,
+          "weight": 0,
+          "recent": [
+            5,
+            3,
+            5,
+            2,
+            1,
+            3,
+            2
+          ]
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 15,
+          "weight": 0,
+          "recent": [
+            1,
+            5,
+            8,
+            5,
+            4,
+            4,
+            3
+          ]
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 7,
+          "firsts": 1,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 11,
+          "weight": 0,
+          "recent": [
+            4,
+            1,
+            6,
+            6,
+            6,
+            5,
+            5
+          ]
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 1,
+          "thirds": 0,
+          "points": 5,
+          "weight": 0,
+          "recent": [
+            7,
+            7,
+            2,
+            8,
+            8,
+            8,
+            7
+          ]
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 4,
+          "weight": 0,
+          "recent": [
+            6,
+            4,
+            7,
+            3,
+            5,
+            7,
+            6
+          ]
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 7,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 3,
+          "weight": 0,
+          "recent": [
+            8,
+            8,
+            3,
+            7,
+            7,
+            6,
+            8
+          ]
+        }
+      ]
+    }
+  },
+  "season_over": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1038,
+      "chips": {
+        "White": 3,
+        "Red": 17,
+        "Green": 6,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "Photo Finish",
+        "description": "Bet on the final race of a season and see a champion crowned"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "race": {
+        "season": 1,
+        "number": 40,
+        "distance": 5,
+        "going": "Firm"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 29,
+          "position": 8,
+          "time": 63.33,
+          "lengths": 13.7
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 10,
+          "position": 3,
+          "time": 62.0,
+          "lengths": 5.9
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 0,
+          "position": 1,
+          "time": 61.0,
+          "lengths": 0.0
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "position": 4,
+          "time": 62.03,
+          "lengths": 6.0
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 6,
+          "position": 5,
+          "time": 62.66,
+          "lengths": 9.8
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "position": 2,
+          "time": 61.81,
+          "lengths": 4.8
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 2,
+          "position": 6,
+          "time": 62.7,
+          "lengths": 10.0
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "position": 7,
+          "time": 62.9,
+          "lengths": 11.2
+        }
+      ],
+      "standings": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 40,
+          "firsts": 10,
+          "seconds": 9,
+          "thirds": 6,
+          "points": 166,
+          "weight": 28,
+          "recent": [
+            1,
+            1,
+            1,
+            7,
+            8,
+            7,
+            3,
+            1,
+            8,
+            8
+          ]
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 40,
+          "firsts": 6,
+          "seconds": 7,
+          "thirds": 11,
+          "points": 131,
+          "weight": 10,
+          "recent": [
+            3,
+            2,
+            2,
+            3,
+            3,
+            1,
+            1,
+            4,
+            3,
+            3
+          ]
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 40,
+          "firsts": 5,
+          "seconds": 10,
+          "thirds": 6,
+          "points": 126,
+          "weight": 0,
+          "recent": [
+            6,
+            5,
+            4,
+            2,
+            2,
+            2,
+            2,
+            3,
+            5,
+            1
+          ]
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 40,
+          "firsts": 4,
+          "seconds": 4,
+          "thirds": 7,
+          "points": 90,
+          "weight": 0,
+          "recent": [
+            2,
+            6,
+            3,
+            4,
+            5,
+            3,
+            6,
+            2,
+            4,
+            4
+          ]
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 40,
+          "firsts": 4,
+          "seconds": 5,
+          "thirds": 4,
+          "points": 82,
+          "weight": 0,
+          "recent": [
+            4,
+            3,
+            5,
+            5,
+            1,
+            6,
+            7,
+            6,
+            7,
+            2
+          ]
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 40,
+          "firsts": 7,
+          "seconds": 0,
+          "thirds": 1,
+          "points": 77,
+          "weight": 5,
+          "recent": [
+            8,
+            7,
+            6,
+            6,
+            4,
+            8,
+            5,
+            7,
+            6,
+            5
+          ]
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 40,
+          "firsts": 3,
+          "seconds": 4,
+          "thirds": 4,
+          "points": 68,
+          "weight": 1,
+          "recent": [
+            7,
+            4,
+            8,
+            1,
+            6,
+            4,
+            4,
+            5,
+            2,
+            6
+          ]
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 40,
+          "firsts": 1,
+          "seconds": 1,
+          "thirds": 1,
+          "points": 20,
+          "weight": 0,
+          "recent": [
+            5,
+            8,
+            7,
+            8,
+            7,
+            5,
+            8,
+            8,
+            1,
+            7
+          ]
+        }
+      ],
+      "season_over": {
+        "season": 1,
+        "champion": "Midnight Ledger"
+      },
+      "result": {
+        "net": -1,
+        "notes": [
+          "Gale Warning wins by 4.8 lengths.",
+          "Stewards: Midnight Ledger goes from +29 lb to +28 lb.",
+          "Stewards: Second Breakfast goes from +6 lb to +5 lb.",
+          "Stewards: Mudlark goes from +2 lb to +1 lb.",
+          "Season 1 is over. Midnight Ledger is the champion!"
+        ],
+        "settlements": [
+          {
+            "label": "Win (Midnight Ledger)",
+            "amount": 1,
+            "result": "lose",
+            "ratio": null,
+            "returned": 0,
+            "net": -1
+          }
+        ]
+      }
+    },
+    "betting": {
+      "season": 2,
+      "race": 1,
+      "champion": "Midnight Ledger",
+      "conditions": {
+        "distance": 10,
+        "going": "Heavy"
+      },
+      "runners": [
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "midnight_ledger:win",
+              "name": "Win (Midnight Ledger)",
+              "pays": "2:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "midnight_ledger:place",
+              "name": "Place (Midnight Ledger)",
+              "pays": "3:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "midnight_ledger:show",
+              "name": "Show (Midnight Ledger)",
+              "pays": "1:10",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "style": "front",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "copper_kettle:win",
+              "name": "Win (Copper Kettle)",
+              "pays": "5:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "copper_kettle:place",
+              "name": "Place (Copper Kettle)",
+              "pays": "9:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "copper_kettle:show",
+              "name": "Show (Copper Kettle)",
+              "pays": "4:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "gale_warning:win",
+              "name": "Win (Gale Warning)",
+              "pays": "8:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "gale_warning:place",
+              "name": "Place (Gale Warning)",
+              "pays": "2:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "gale_warning:show",
+              "name": "Show (Gale Warning)",
+              "pays": "1:10",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "ronovos_pride:win",
+              "name": "Win (Ronovo's Pride)",
+              "pays": "8:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "ronovos_pride:place",
+              "name": "Place (Ronovo's Pride)",
+              "pays": "3:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "ronovos_pride:show",
+              "name": "Show (Ronovo's Pride)",
+              "pays": "3:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "second_breakfast:win",
+              "name": "Win (Second Breakfast)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "second_breakfast:place",
+              "name": "Place (Second Breakfast)",
+              "pays": "7:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "second_breakfast:show",
+              "name": "Show (Second Breakfast)",
+              "pays": "7:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "style": "front",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "paper_tiger:win",
+              "name": "Win (Paper Tiger)",
+              "pays": "40:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "paper_tiger:place",
+              "name": "Place (Paper Tiger)",
+              "pays": "15:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "paper_tiger:show",
+              "name": "Show (Paper Tiger)",
+              "pays": "10:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "style": "stalker",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "mudlark:win",
+              "name": "Win (Mudlark)",
+              "pays": "8:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "mudlark:place",
+              "name": "Place (Mudlark)",
+              "pays": "7:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "mudlark:show",
+              "name": "Show (Mudlark)",
+              "pays": "8:5",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "style": "closer",
+          "weight": 0,
+          "recent": [],
+          "spots": {
+            "win": {
+              "key": "slow_clap:win",
+              "name": "Win (Slow Clap)",
+              "pays": "20:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "place": {
+              "key": "slow_clap:place",
+              "name": "Place (Slow Clap)",
+              "pays": "8:1",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            },
+            "show": {
+              "key": "slow_clap:show",
+              "name": "Show (Slow Clap)",
+              "pays": "9:2",
+              "takes": 1,
+              "holds": 0,
+              "placed": true
+            }
+          }
+        }
+      ],
+      "standings": [
+        {
+          "key": "copper_kettle",
+          "name": "Copper Kettle",
+          "silks": "#c8692b",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "gale_warning",
+          "name": "Gale Warning",
+          "silks": "#1f8a8a",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "midnight_ledger",
+          "name": "Midnight Ledger",
+          "silks": "#2b2f77",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "mudlark",
+          "name": "Mudlark",
+          "silks": "#6b4a22",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "paper_tiger",
+          "name": "Paper Tiger",
+          "silks": "#e58a1f",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "ronovos_pride",
+          "name": "Ronovo's Pride",
+          "silks": "#b3242f",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "second_breakfast",
+          "name": "Second Breakfast",
+          "silks": "#d9b44a",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        },
+        {
+          "key": "slow_clap",
+          "name": "Slow Clap",
+          "silks": "#6d3fb5",
+          "starts": 0,
+          "firsts": 0,
+          "seconds": 0,
+          "thirds": 0,
+          "points": 0,
+          "weight": 0,
+          "recent": []
+        }
+      ]
+    }
+  }
+}

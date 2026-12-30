@@ -4,10 +4,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Mapping
 
-from casino.engine.bets import Bet, Outcome, Settlement, format_ratio, read_stake, settle
+from casino.engine.bets import Bet, Outcome, Settlement, Spot, by_key, format_ratio, ratio_in_words, settle
 from casino.engine.cards import Card, cards_view
 from casino.engine.chips import fmt_credits
-from casino.engine.game import Game, Round, pay_rows, pay_section
+from casino.engine.game import Game, Round, TableConfig, pay_rows, pay_section
 from casino.engine.session import Session
 from casino.rules import blackjack as rules
 
@@ -59,15 +59,12 @@ class BlackjackRound(Round):
         actions = [{"id": "hit", "label": "Hit"}, {"id": "stand", "label": "Stand"}]
         two_cards = len(hand.cards) == 2
         affordable = wallet.can_afford(hand.bet.amount)
-        if (two_cards and game.setting("allow_double", True) and affordable
-                and (not hand.from_split or game.setting("double_after_split", True))):
+        if two_cards and game.allow_double and affordable and (not hand.from_split or game.double_after_split):
             actions.append({"id": "double", "label": f"Double (+{stake})"})
-        if (rules.can_split(hand.cards) and game.setting("allow_split", True) and affordable
-                and len(self.hands) < MAX_HANDS):
+        if rules.can_split(hand.cards) and game.allow_split and affordable and len(self.hands) < MAX_HANDS:
             actions.append({"id": "split", "label": f"Split (+{stake})"})
         # Surrender returns half the bet rounded down, so a 1 credit bet would get nothing back.
-        if (len(self.hands) == 1 and two_cards and game.setting("allow_surrender", True)
-                and hand.bet.amount >= 2):
+        if len(self.hands) == 1 and two_cards and game.allow_surrender and hand.bet.amount >= 2:
             actions.append({"id": "surrender", "label": "Surrender"})
         return actions
 
@@ -136,7 +133,7 @@ class BlackjackRound(Round):
         dealer_natural = rules.is_natural(self.dealer)
         if self.insurance:
             outcome = Outcome.WIN if dealer_natural else Outcome.LOSE
-            self.settlements.append(settle(self.session.wallet, self.insurance, outcome, 2))
+            self.settlements.append(settle(self.session.wallet, self.insurance, outcome, self.game.insurance_pays))
         if self.dealer[0].rank == "A" and not dealer_natural:
             self.notes.append("Dealer doesn't have blackjack.")
         if dealer_natural or rules.is_natural(self.hands[0].cards):
@@ -202,7 +199,7 @@ class BlackjackRound(Round):
             session.unlock("Blackjack_Double_Win")
         if len(self.hands) > 1:
             session.unlock("Blackjack_Split")
-        self.finish(self.settlements + settlements, self.notes + notes)
+        self.finish(settlements, notes)
 
     # ------------------------------------------------------------------ view
     def table_view(self) -> dict[str, Any]:
@@ -223,26 +220,22 @@ class BlackjackRound(Round):
 class BlackjackGame(Game):
     game_key = "blackjack"
     display_name = "Blackjack"
+    setting_names = ("decks", "dealer_stands_on", "dealer_hits_soft_17", "allow_double", "double_after_split",
+                     "allow_split", "allow_surrender")
+    payout_names = ("win", "natural", "insurance")
 
-    @property
-    def decks(self) -> int:
-        return int(self.setting("decks", 1))
-
-    @property
-    def stands_on(self) -> int:
-        return int(self.setting("dealer_stands_on", 17))
-
-    @property
-    def hit_soft_17(self) -> bool:
-        return bool(self.setting("dealer_hits_soft_17", False))
-
-    @property
-    def win_pays(self) -> float:
-        return self.table.paytable.get("win", 1)
-
-    @property
-    def natural_pays(self) -> float:
-        return self.table.paytable.get("natural", 1.5)
+    def __init__(self, table: TableConfig):
+        super().__init__(table)
+        settings, pay = table.settings, table.paytable
+        self.decks = int(settings["decks"])
+        self.stands_on = int(settings["dealer_stands_on"])
+        self.hit_soft_17 = bool(settings["dealer_hits_soft_17"])
+        self.allow_double = bool(settings["allow_double"])
+        self.double_after_split = bool(settings["double_after_split"])
+        self.allow_split = bool(settings["allow_split"])
+        self.allow_surrender = bool(settings["allow_surrender"])
+        self.win_pays, self.natural_pays, self.insurance_pays = pay["win"], pay["natural"], pay["insurance"]
+        self.spots = by_key([Spot("bet", "Bet", self.win_pays, table.min_bet)])
 
     def rules_pages(self) -> list[list[str]]:
         soft = "hits" if self.hit_soft_17 else "stands on"
@@ -258,20 +251,23 @@ class BlackjackGame(Game):
              f"Split: turn a pair, or any two ten-value cards, into two hands with a bet each. Split again up to "
              f"{MAX_HANDS} hands; split Aces get one card each.",
              "Surrender: give up on your first two cards and get half your bet back.",
-             "Insurance (dealer shows an Ace): a side bet of half your bet that pays 2:1 if the dealer has blackjack. "
+             f"Insurance (dealer shows an Ace): a side bet of half your bet that pays "
+             f"{format_ratio(self.insurance_pays)} if the dealer has blackjack. "
              "With a natural of your own it is offered as even money.",
              "A two-card 21 is a natural. If you or the dealer has one, the round ends immediately."],
         ]
 
     def paytable(self) -> list[dict[str, Any]]:
         rows = pay_rows([("Win", self.win_pays), ("Natural (two-card 21, rounded down)", self.natural_pays),
-                         ("Insurance", 2)])
+                         ("Insurance", self.insurance_pays)])
         rows += [["Push", "bet returned"], ["Surrender", "half your bet returned"]]
         return [pay_section(None, rows)]
 
     def layout(self) -> dict[str, Any]:
-        return {"natural": format_ratio(self.natural_pays)}
+        soft = "hit" if self.hit_soft_17 else "stand on"
+        return {**super().layout(),
+                "felt": [f"Blackjack pays {ratio_in_words(self.natural_pays)}",
+                         f"Dealer must {soft} soft 17 · Insurance pays {ratio_in_words(self.insurance_pays)}"]}
 
     def start(self, session: Session, data: Mapping[str, Any]) -> BlackjackRound:
-        amount = read_stake(data.get("bet"), "Bet", self.table.min_bet, self.table.max_bet)
-        return BlackjackRound(self, session, amount)
+        return BlackjackRound(self, session, self.read_stakes(data)["bet"])

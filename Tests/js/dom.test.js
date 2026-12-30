@@ -6,7 +6,7 @@ describe('h', () => {
     const onclick = vi.fn();
     const el = h('input', {
       class: 'big', style: { color: 'red', '--size': '3px' }, onclick, value: 'hi', 'data-x': 7, 'aria-hidden': true,
-      skipped: null, off: false,
+      skipped: null, off: false, missing: undefined,
     });
     el.click();
     expect(el.className).toBe('big');
@@ -18,10 +18,11 @@ describe('h', () => {
     expect(el.getAttribute('aria-hidden')).toBe('');
     expect(el.hasAttribute('skipped')).toBe(false);
     expect(el.hasAttribute('off')).toBe(false);
+    expect(el.hasAttribute('missing')).toBe(false);
   });
 
   it('adds children as text, never as markup', () => {
-    const el = h('div', null, '<b>bold</b>', 3, [h('span', null, 'nested'), [null, false]], null);
+    const el = h('div', null, '<b>bold</b>', 3, [h('span', null, 'nested'), [null, false, undefined]], null);
     expect(el.querySelector('b')).toBeNull();
     expect(el.textContent).toBe('<b>bold</b>3nested');
   });

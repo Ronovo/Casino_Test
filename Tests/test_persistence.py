@@ -1,4 +1,5 @@
 import json
+import random
 import tempfile
 import unittest
 from pathlib import Path
@@ -132,6 +133,19 @@ class SessionAchievementTests(DatabaseTestCase):
         session = self.make_session(credits=100_000, difficulty="Very Hard")
         session.check_money_achievements()
         self.assertEqual(self.unlocked(session), {"Money_100", "Money_1000", "Money_10000", "Money_100000"})
+
+
+class SessionShoeTests(DatabaseTestCase):
+    def deal(self, name, seed, decks=6):
+        shoe = self.make_session(rng=random.Random(seed), name=name).new_shoe(decks)
+        return [str(shoe.draw()) for _ in range(52 * decks)]
+
+    def test_a_shoe_is_shuffled_with_the_sittings_own_randomness(self):
+        first, twin, other = self.deal("First", 3), self.deal("Twin", 3), self.deal("Other", 4)
+        self.assertEqual(first, twin)
+        self.assertNotEqual(first, other)
+        self.assertEqual(sorted(first), sorted(other))
+        self.assertEqual(first.count("A♠"), 6)
 
 
 if __name__ == "__main__":

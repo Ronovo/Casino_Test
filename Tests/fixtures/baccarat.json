@@ -1,0 +1,288 @@
+{
+  "seat": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "ez_baccarat",
+      "game": "baccarat",
+      "title": "EZ Baccarat",
+      "description": "Commission-free baccarat with Dragon 7 and Panda 8 bonus bets.",
+      "min_bet": 1,
+      "max_bet": 10000,
+      "min_buy_in": 1,
+      "rules": [
+        [
+          "Baccarat is James Bond's favorite game, and one of the easiest to play.",
+          "Two hands are dealt, Player and Banker. You bet on which hand will be closer to 9, or on a tie.",
+          "Aces count 1, cards 2-9 count their number, and 10s and face cards count 0.",
+          "Only the last digit of a total counts: 7 + 6 = 13, which is worth 3.",
+          "The shoe holds 8 decks and is reshuffled every round."
+        ],
+        [
+          "You don't make any decisions after betting. The dealer follows fixed drawing rules:",
+          "A two-card 8 or 9 is a natural. If either hand has one, nobody draws.",
+          "Player draws a third card on 0-5 and stands on 6-7.",
+          "Banker draws based on its total and the Player's third card (standard tableau).",
+          "Player and Banker bets push on a tie."
+        ],
+        [
+          "Bonus bets need a Player or Banker bet on the same coup.",
+          "Dragon 7: the Banker wins with a three-card 7.",
+          "Panda 8: the Player wins with a three-card 8.",
+          "EZ rule: when the Banker wins with a three-card 7, Banker bets push instead of paying."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": null,
+          "rows": [
+            [
+              "Player",
+              "1:1"
+            ],
+            [
+              "Banker",
+              "1:1"
+            ],
+            [
+              "Tie",
+              "8:1"
+            ],
+            [
+              "Dragon 7 bonus",
+              "40:1"
+            ],
+            [
+              "Panda 8 bonus",
+              "25:1"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "spots": [
+          {
+            "key": "player",
+            "name": "Player",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          },
+          {
+            "key": "banker",
+            "name": "Banker",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          },
+          {
+            "key": "tie",
+            "name": "Tie",
+            "pays": "8:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          },
+          {
+            "key": "dragon7",
+            "name": "Dragon 7 bonus",
+            "pays": "40:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          },
+          {
+            "key": "panda8",
+            "name": "Panda 8 bonus",
+            "pays": "25:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          }
+        ]
+      }
+    },
+    "betting": {},
+    "round": null
+  },
+  "tie": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1040,
+      "chips": {
+        "White": 25,
+        "Red": 13,
+        "Green": 6,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "Dead Heat",
+        "description": "Win a Tie bet"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "player": {
+        "cards": [
+          {
+            "rank": "2",
+            "suit": "S"
+          },
+          {
+            "rank": "4",
+            "suit": "H"
+          }
+        ],
+        "total": 6
+      },
+      "banker": {
+        "cards": [
+          {
+            "rank": "2",
+            "suit": "H"
+          },
+          {
+            "rank": "3",
+            "suit": "D"
+          },
+          {
+            "rank": "A",
+            "suit": "C"
+          }
+        ],
+        "total": 6
+      },
+      "winner": "tie",
+      "stakes": {
+        "banker": 10,
+        "tie": 5
+      },
+      "result": {
+        "net": 40,
+        "notes": [
+          "Player stands on 6.",
+          "Banker draws A♣ (now 6).",
+          "It's a tie!"
+        ],
+        "settlements": [
+          {
+            "label": "Banker",
+            "amount": 10,
+            "result": "push",
+            "ratio": null,
+            "returned": 10,
+            "net": 0
+          },
+          {
+            "label": "Tie",
+            "amount": 5,
+            "result": "win",
+            "ratio": "8:1",
+            "returned": 45,
+            "net": 40
+          }
+        ]
+      }
+    },
+    "betting": {}
+  },
+  "banker": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1030,
+      "chips": {
+        "White": 25,
+        "Red": 11,
+        "Green": 6,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "player": {
+        "cards": [
+          {
+            "rank": "2",
+            "suit": "S"
+          },
+          {
+            "rank": "4",
+            "suit": "H"
+          }
+        ],
+        "total": 6
+      },
+      "banker": {
+        "cards": [
+          {
+            "rank": "2",
+            "suit": "H"
+          },
+          {
+            "rank": "3",
+            "suit": "D"
+          },
+          {
+            "rank": "3",
+            "suit": "C"
+          }
+        ],
+        "total": 8
+      },
+      "winner": "banker",
+      "stakes": {
+        "player": 10
+      },
+      "result": {
+        "net": -10,
+        "notes": [
+          "Player stands on 6.",
+          "Banker draws 3♣ (now 8).",
+          "Banker wins!"
+        ],
+        "settlements": [
+          {
+            "label": "Player",
+            "amount": 10,
+            "result": "lose",
+            "ratio": null,
+            "returned": 0,
+            "net": -10
+          }
+        ]
+      }
+    },
+    "betting": {}
+  }
+}

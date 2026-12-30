@@ -1,37 +1,70 @@
 """Roulette on the American (double zero) wheel."""
 from __future__ import annotations
 
-from typing import Any, Mapping
+from dataclasses import dataclass
+from typing import Any, Mapping, NamedTuple
 
-from casino.engine.bets import Bet, BetError, Outcome, format_ratio, gather_slip, settle
-from casino.engine.game import Game, Round, pay_rows, pay_section
+from casino.engine.bets import Bet, Outcome, Spot, format_ratio, ratio_in_words, settle
+from casino.engine.game import Game, Round, TableConfig, pay_rows, pay_section
 from casino.engine.session import Session
 from casino.rules import roulette as rules
 
-# kind: (bet name, paytable line, the selections it takes; a straight bet takes any pocket on the wheel)
-BET_KINDS: dict[str, tuple[str, str, tuple[Any, ...] | None]] = {
-    "straight": ("Straight up", "Straight up: a single number", None),
-    "red_black": ("Red/Black", "Red or Black", ("Red", "Black")),
-    "odd_even": ("Odd/Even", "Odd or Even", ("Odd", "Even")),
-    "low_high": ("Low/High", "Low (1-18) or High (19-36)", ("Low", "High")),
-    "dozen": ("Dozen", "Dozen: 1st 12, 2nd 12 or 3rd 12", (1, 2, 3)),
-    "column": ("Column", "Column: a '2 to 1' box", (1, 2, 3)),
+
+class BetKind(NamedTuple):
+    """`selections` holds what a bet of this kind can be on, each with the name printed on its spot."""
+    name: str
+    paytable_line: str
+    selections: dict[Any, str]
+
+
+BET_KINDS = {
+    "straight": BetKind("Straight up", "Straight up: a single number", {pocket: pocket for pocket in rules.WHEEL}),
+    "red_black": BetKind("Red/Black", "Red or Black", {"Red": "Red", "Black": "Black"}),
+    "odd_even": BetKind("Odd/Even", "Odd or Even", {"Odd": "Odd", "Even": "Even"}),
+    "low_high": BetKind("Low/High", "Low (1-18) or High (19-36)", {"Low": "1 to 18", "High": "19 to 36"}),
+    "dozen": BetKind("Dozen", "Dozen: 1st 12, 2nd 12 or 3rd 12", {1: "1st 12", 2: "2nd 12", 3: "3rd 12"}),
+    # A column's box is printed with what it pays.
+    "column": BetKind("Column", "Column: a '2 to 1' box", {1: "", 2: "", 3: ""}),
 }
 
 
+@dataclass(frozen=True, kw_only=True)
+class BoardSpot(Spot):
+    kind: str
+    selection: str | int
+
+    def bet(self, amount: int) -> Bet:
+        return Bet(BET_KINDS[self.kind].name, amount, self.selection)
+
+    def view(self) -> dict[str, Any]:
+        """A pocket's spot carries its color. The outside spots have none."""
+        return {**super().view(), "color": rules.color_of(self.key) if self.kind == "straight" else None}
+
+
+def board(table: TableConfig) -> dict[str, BoardSpot]:
+    """Every spot on the board. A pocket's key is the pocket; the others are named for what they cover: red, low,
+    dozen2, column3."""
+    spots = {}
+    for kind, bet_kind in BET_KINDS.items():
+        pays = table.paytable[kind]
+        for selection, name in bet_kind.selections.items():
+            key = f"{kind}{selection}" if isinstance(selection, int) else selection.lower()
+            spots[key] = BoardSpot(key, name or ratio_in_words(pays), pays, table.min_bet, kind=kind,
+                                   selection=selection)
+    return spots
+
+
 class RouletteRound(Round):
-    def __init__(self, game: "RouletteGame", session: Session, placed: list[tuple[str, Bet]]):
+    def __init__(self, game: "RouletteGame", session: Session, placed: list[tuple[BoardSpot, Bet]]):
         super().__init__(game, session, sum(bet.amount for _, bet in placed))
-        self.placed = placed
         self.pocket = session.rng.choice(rules.WHEEL)
         settlements = []
-        for kind, bet in placed:
-            won = rules.wins(kind, bet.selection, self.pocket)
-            settlements.append(settle(session.wallet, bet, Outcome.WIN if won else Outcome.LOSE,
-                                      game.table.paytable[kind]))
+        for spot, bet in placed:
+            won = rules.wins(spot.kind, spot.selection, self.pocket)
+            settlements.append(settle(session.wallet, bet, Outcome.WIN if won else Outcome.LOSE, spot.pays))
             if won:
                 session.unlock("Roulette_Win")
-                if kind == "straight":
+                if spot.kind == "straight":
                     session.unlock("Roulette_Zero" if self.pocket in ("0", "00") else "Roulette_Straight")
         self.finish(settlements, [f"The ball lands on {self.pocket} {rules.color_of(self.pocket)}."])
 
@@ -42,6 +75,11 @@ class RouletteRound(Round):
 class RouletteGame(Game):
     game_key = "roulette"
     display_name = "Roulette"
+    payout_names = tuple(BET_KINDS)
+
+    def __init__(self, table: TableConfig):
+        super().__init__(table)
+        self.spots = board(table)
 
     def rules_pages(self) -> list[list[str]]:
         pay = self.table.paytable
@@ -59,20 +97,12 @@ class RouletteGame(Game):
 
     def paytable(self) -> list[dict[str, Any]]:
         pay = self.table.paytable
-        return [pay_section(None, pay_rows((line, pay[kind]) for kind, (_, line, _) in BET_KINDS.items()))]
+        return [pay_section(None, pay_rows((bet_kind.paytable_line, pay[kind]) for kind, bet_kind in BET_KINDS.items()))]
 
     def layout(self) -> dict[str, Any]:
-        return {"wheel": list(rules.WHEEL), "red": sorted(rules.RED_NUMBERS)}
+        return {"wheel": list(rules.WHEEL), **super().layout()}
 
     def start(self, session: Session, data: Mapping[str, Any]) -> RouletteRound:
-        def spot(item: Mapping[str, Any]) -> tuple[tuple[str, Any], str, Any]:
-            kind, selection = item.get("kind"), item.get("selection")
-            if not isinstance(kind, str) or kind not in BET_KINDS or type(selection) not in (str, int):
-                raise BetError("That bet isn't on the board.")
-            name, _, selections = BET_KINDS[kind]
-            if selection not in (rules.WHEEL if selections is None else selections):
-                raise BetError("That bet isn't on the board.")
-            return (kind, selection), name, selection
-
-        placed = gather_slip(data.get("bets"), spot, self.table.min_bet, self.table.max_bet)
-        return RouletteRound(self, session, [(kind, bet) for (kind, _), bet in placed.items()])
+        stakes = self.read_stakes(data)
+        return RouletteRound(self, session, [(self.spots[key], self.spots[key].bet(amount))
+                                             for key, amount in stakes.items()])

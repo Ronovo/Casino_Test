@@ -4,8 +4,9 @@ from __future__ import annotations
 from collections import Counter
 from dataclasses import dataclass, field
 from itertools import combinations
-from typing import Sequence
+from typing import Mapping, Sequence
 
+from casino.engine.bets import Outcome
 from casino.engine.cards import RANK_NAMES, RANKS, Card
 
 CATEGORY_NAMES = {
@@ -13,6 +14,8 @@ CATEGORY_NAMES = {
     6: "Flush", 7: "Full House", 8: "Four of a Kind", 9: "Straight Flush", 10: "Royal Flush",
 }
 VALUE_NAMES = {value: RANK_NAMES.get(rank, rank) for value, rank in zip(range(2, 15), RANKS)}
+# The weakest hand the dealer qualifies with.
+QUALIFYING_CATEGORY = 2
 
 
 def _plural(value: int) -> str:
@@ -113,12 +116,47 @@ def describe_cards(cards: Sequence[Card]) -> str:
 
 
 def dealer_qualifies(rank: HandRank) -> bool:
-    return rank.category >= 2
+    return rank.category >= QUALIFYING_CATEGORY
+
+
+PAIRS_BONUS_KEYS = ("A", "K", "Q", "J", "10", "2-9")
 
 
 def pairs_bonus_key(hole_cards: Sequence[Card]) -> str | None:
-    """Paytable key for the Pairs Bonus: the pair's rank for tens and up, '2-9' for lower pairs."""
+    """Paytable key for the Pairs Bonus, one of PAIRS_BONUS_KEYS: the pair's rank for tens and up, '2-9' for lower
+    pairs."""
     first, second = hole_cards
     if first.rank != second.rank:
         return None
     return first.rank if first.value >= 10 else "2-9"
+
+
+@dataclass(frozen=True)
+class Showdown:
+    # "fold", "win", "lose" or "tie", from the player's side.
+    verdict: str
+    dealer_qualifies: bool
+    # Each bet's outcome and the ratio a win is paid at, in the order the dealer settles them.
+    bets: dict[str, tuple[Outcome, float]]
+
+
+def showdown(player: HandRank, dealer: HandRank, hole_cards: Sequence[Card], folded: bool,
+             pay: Mapping[str, Mapping[str, float]]) -> Showdown:
+    """Settle Ultimate Texas Hold'em: Ante, Play and Blind against the dealer, Trips and Pairs Bonus on the player's
+    own cards. `pay` is the table's "blind", "trips" and "pairs" payouts. A folded hand has no Play bet."""
+    qualifies = dealer_qualifies(dealer)
+    win, lose, push = (Outcome.WIN, 1), (Outcome.LOSE, 1), (Outcome.PUSH, 1)
+    if folded:
+        verdict, bets = "fold", {"ante": lose, "blind": lose}
+    elif player > dealer:
+        blind = pay["blind"].get(player.name)
+        verdict = "win"
+        bets = {"ante": win if qualifies else push, "play": win, "blind": (Outcome.WIN, blind) if blind else push}
+    elif player < dealer:
+        verdict, bets = "lose", {"ante": lose if qualifies else push, "play": lose, "blind": lose}
+    else:
+        verdict, bets = "tie", {"ante": push, "play": push, "blind": push}
+    pair = pairs_bonus_key(hole_cards)
+    for key, ratio in (("trips", pay["trips"].get(player.name)), ("pairs", pay["pairs"].get(pair) if pair else None)):
+        bets[key] = (Outcome.WIN, ratio) if ratio else lose
+    return Showdown(verdict, qualifies, bets)

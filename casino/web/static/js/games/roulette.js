@@ -1,24 +1,17 @@
 import { add, credits, h } from '../dom.js';
-import { chipLabel, SLIP_HINT, betBar, betSlip, settleRound, slipHandlers } from '../ui.js';
+import { chipLabel, SLIP_HINT, betBar, betSlip, byKey, settleRound, slipHandlers } from '../ui.js';
 
 const SPIN_MS = 5000;
 const FULL_TURNS = 5;
 const POCKET_COLORS = { red: '#b3242f', black: '#17181c', green: '#1f8a48' };
-const OUTSIDE = [
-  ['low_high:Low', '1 to 18'], ['odd_even:Even', 'Even'], ['red_black:Red', 'Red'],
-  ['red_black:Black', 'Black'], ['odd_even:Odd', 'Odd'], ['low_high:High', '19 to 36'],
-];
+// The even-money boxes, left to right along the bottom of the board.
+const OUTSIDE = ['low', 'even', 'red', 'black', 'odd', 'high'];
 
-function colorOf(table, pocket) {
-  if (pocket === '0' || pocket === '00') return 'green';
-  return table.layout.red.includes(Number(pocket)) ? 'red' : 'black';
-}
-
-function wheelEl(ctx, pocket) {
+function wheelEl(ctx, spots, pocket) {
   const { wheel } = ctx.table.layout;
   const step = 360 / wheel.length;
   const slices = wheel.map((name, index) =>
-    `${POCKET_COLORS[colorOf(ctx.table, name)]} ${index * step}deg ${(index + 1) * step}deg`);
+    `${POCKET_COLORS[spots[name].color]} ${index * step}deg ${(index + 1) * step}deg`);
   const disc = h('div', {
     class: 'wheel',
     style: { '--pockets': String(wheel.length), background: `conic-gradient(from ${-step / 2}deg, ${slices.join(', ')})` },
@@ -30,18 +23,18 @@ function wheelEl(ctx, pocket) {
   const box = h('div', { class: 'wheel-box' },
     h('div', { class: 'wheel-bowl' }), h('div', { class: 'wheel-pointer' }), disc, hub, ball);
 
-  if (pocket != null) {
+  if (pocket !== null) {
     // Turning the disc backwards by the pocket's angle brings that pocket under the pointer at the top.
     const rest = `rotate(${-(wheel.indexOf(pocket) * step) - 360 * FULL_TURNS}deg)`;
     const settle = () => {
       hub.textContent = pocket;
       hub.classList.add(ctx.round.color);
     };
-    if (ctx.local.shown) {
+    if (ctx.drawn.shown) {
       disc.style.transform = rest;
       settle();
     } else {
-      ctx.local.shown = true;
+      ctx.drawn.shown = true;
       // The transition only runs if the browser has painted the starting position first.
       requestAnimationFrame(() => requestAnimationFrame(() => {
         disc.classList.add('spin');
@@ -54,59 +47,52 @@ function wheelEl(ctx, pocket) {
   return box;
 }
 
-function boardEl(ctx, slip, winner) {
+function boardEl(ctx, spots, slip, winner) {
   const playing = !ctx.round;
-  const cell = (key, label, extra, style) => {
+  const cell = (key, extra, style) => {
     const amount = slip.get(key);
-    const won = winner != null && key === `straight:${winner}`;
+    const won = key === winner;
     const el = h('button', {
       class: `cell ${extra} ${won ? 'winner' : ''}`, style, disabled: !playing,
       title: playing ? SLIP_HINT : '',
       ...slipHandlers(slip, key),
-    }, label, amount ? h('span', { class: 'marker' }, chipLabel(amount)) : null);
-    if (won) el.style.animationDelay = `${SPIN_MS}ms`;
+    }, spots[key].name, amount ? h('span', { class: 'marker' }, chipLabel(amount)) : null);
+    if (won) {
+      el.style.animationDelay = `${SPIN_MS}ms`;
+    }
     return el;
   };
+  const pocket = (key, style) => cell(key, spots[key].color, style);
 
   const cells = [h('div', {
     style: { gridColumn: '1', gridRow: '1 / span 3', display: 'flex', flexDirection: 'column', gap: '2px' },
-  }, ['0', '00'].map((name) => cell(`straight:${name}`, name, 'green', { flex: '1' })))];
+  }, ['0', '00'].map((key) => pocket(key, { flex: '1' })))];
   for (let row = 0; row < 3; row += 1) {
     for (let column = 1; column <= 12; column += 1) {
-      const number = column * 3 - row;
-      cells.push(cell(`straight:${number}`, String(number), colorOf(ctx.table, String(number)),
-        { gridColumn: String(column + 1), gridRow: String(row + 1) }));
+      cells.push(pocket(String(column * 3 - row), { gridColumn: String(column + 1), gridRow: String(row + 1) }));
     }
-    cells.push(cell(`column:${3 - row}`, '2 to 1', 'outside column', { gridColumn: '14', gridRow: String(row + 1) }));
+    cells.push(cell(`column${3 - row}`, 'outside column', { gridColumn: '14', gridRow: String(row + 1) }));
   }
-  ['1st 12', '2nd 12', '3rd 12'].forEach((label, index) => {
-    cells.push(cell(`dozen:${index + 1}`, label, 'outside', { gridColumn: `${2 + index * 4} / span 4`, gridRow: '4' }));
-  });
-  OUTSIDE.forEach(([key, label], index) => {
-    const tint = key.endsWith(':Red') ? 'red' : '';
-    cells.push(cell(key, label, `outside ${tint}`, { gridColumn: `${2 + index * 2} / span 2`, gridRow: '5' }));
+  for (let dozen = 1; dozen <= 3; dozen += 1) {
+    cells.push(cell(`dozen${dozen}`, 'outside', { gridColumn: `${dozen * 4 - 2} / span 4`, gridRow: '4' }));
+  }
+  OUTSIDE.forEach((key, index) => {
+    cells.push(cell(key, `outside ${key === 'red' ? 'red' : ''}`, { gridColumn: `${2 + index * 2} / span 2`, gridRow: '5' }));
   });
   return h('div', { class: 'board' }, cells);
-}
-
-function toBets(stakes) {
-  return Object.entries(stakes).map(([key, amount]) => {
-    const [kind, selection] = key.split(':');
-    const numbered = kind === 'dozen' || kind === 'column';
-    return { kind, selection: numbered ? Number(selection) : selection, amount };
-  });
 }
 
 export function render(ctx, mount) {
   const { round } = ctx;
   const felt = h('div', { class: 'felt' });
+  const spots = byKey(ctx.table.layout.spots);
   const slip = betSlip(ctx);
 
-  add(felt, h('div', { class: 'roulette' }, wheelEl(ctx, round ? round.pocket : null),
-    boardEl(ctx, slip, round ? round.pocket : null)));
+  add(felt, h('div', { class: 'roulette', style: { '--spin': `${SPIN_MS}ms` } }, wheelEl(ctx, spots, round ? round.pocket : null),
+    boardEl(ctx, spots, slip, round ? round.pocket : null)));
   if (!round) {
     add(mount,
-      betBar(ctx, slip, { label: 'Spin', onDeal: () => ctx.start({ bets: toBets(slip.stakes) }) }),
+      betBar(ctx, slip, { label: 'Spin', onDeal: () => ctx.start({ ...slip.stakes }) }),
       felt,
       h('p', { class: 'hint' }, `Each bet: ${credits(ctx.table.min_bet)} minimum. Click the board to place chips; right-click takes one back.`));
     return 0;

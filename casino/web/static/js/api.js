@@ -11,19 +11,13 @@ async function request(method, path, data) {
     options.headers = { 'Content-Type': 'application/json' };
     options.body = JSON.stringify(data);
   }
-  let response;
-  try {
-    response = await fetch(`api/${path}`, options);
-  } catch {
+  const response = await fetch(`api/${path}`, options).catch(() => {
     throw new ApiError(0, "Can't reach the casino. Is the server still running?");
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new ApiError(response.status, body.error || 'Something went wrong.');
   }
-  let body = {};
-  try {
-    body = await response.json();
-  } catch {
-    body = {};
-  }
-  if (!response.ok) throw new ApiError(response.status, body.error || 'Something went wrong.');
   return body;
 }
 

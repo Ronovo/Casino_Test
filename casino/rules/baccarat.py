@@ -4,6 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Callable, Sequence
 
+from casino.engine.bets import Outcome
 from casino.engine.cards import Card
 
 
@@ -100,3 +101,13 @@ def play_coup(draw: Callable[[], Card]) -> Coup:
     else:
         coup.log.append(f"Banker stands on {coup.banker_total}.")
     return coup
+
+
+def bet_outcome(bet: str, coup: Coup) -> Outcome:
+    """How a bet on "player", "banker", "tie", "dragon7" or "panda8" comes out of a coup. Player and Banker bets push
+    on a tie, and under the EZ rule a Banker bet also pushes when the Banker wins with a three-card 7."""
+    if bet in ("dragon7", "panda8"):
+        return Outcome.WIN if getattr(coup, bet) else Outcome.LOSE
+    if bet == coup.winner:
+        return Outcome.PUSH if bet == "banker" and coup.dragon7 else Outcome.WIN
+    return Outcome.PUSH if coup.winner == "tie" else Outcome.LOSE

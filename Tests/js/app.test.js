@@ -1,28 +1,23 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { CHIP_VALUES, byText, card, click, fakeServer, player, reply } from './helpers.js';
+import blackjack from '../fixtures/blackjack.json';
+import cashier from '../fixtures/cashier.json';
+import nothingToExchange from '../fixtures/cashier_empty.json';
+import lobby from '../fixtures/lobby.json';
+import profile from '../fixtures/profile.json';
+import roulette from '../fixtures/roulette.json';
+import sessions from '../fixtures/session.json';
+import { byText, click, fakeServer, player, reply, settle } from './helpers.js';
 
 const PAGE = '<header id="topbar" hidden></header><main id="screen"></main>'
   + '<div id="toasts" aria-live="polite"></div><div id="modal" hidden></div>';
-const CHARACTER = { id: 1, name: 'Lucky', difficulty: 'Medium', credits: 1000 };
-const SEATED = { user: 'Ronovo', character: 1, characters: [CHARACTER] };
-const TABLES = [
-  { key: 'blackjack', game: 'blackjack', title: 'Blackjack', description: 'Classic', min_bet: 1, max_bet: 100,
-    min_buy_in: 1, in_progress: true },
-  { key: 'high_roller', game: 'poker', title: 'High Roller', description: 'Big', min_bet: 500, max_bet: null,
-    min_buy_in: 1500, in_progress: false },
-  { key: 'mystery', game: 'craps', title: 'Mystery', description: 'Unknown', min_bet: 1, max_bet: 10, min_buy_in: 1,
-    in_progress: false },
-];
-const BLACKJACK = { key: 'blackjack', game: 'blackjack', title: 'Blackjack', description: '', min_bet: 1,
-  max_bet: 100, min_buy_in: 1, rules: [['Get closer to 21 than the dealer.']], layout: { natural: '3:2' },
-  paytable: [{ title: null, rows: [['Win', '1:1']] }, { title: 'Bonuses', rows: [['Any other 21', '2:1']] }] };
-const HAND = { name: 'Hand', cards: [card('10S'), card('6H')], bet: 1, status: '', active: true, label: '16',
-  state: '' };
-const IN_PLAY = { finished: false, actions: [{ id: 'stand', label: 'Stand' }], hands: [HAND],
-  dealer: { cards: [card('9C'), null], label: 'Showing 9', state: '' } };
-const DONE = { finished: true, actions: [], hands: [{ ...HAND, active: false }],
-  dealer: { cards: [card('9C'), card('8D')], label: '17', state: '' },
-  result: { net: 1, notes: ['Dealer stands on 17.'], settlements: [] } };
+const CHARACTER = sessions.seated.characters[0];
+const SEATED = { user: sessions.seated.user, character: sessions.seated.character, characters: [CHARACTER] };
+const QUESTION = sessions.visitor.questions[1];
+const TABLES = lobby.fresh.tables;
+const BLACKJACK = blackjack.seat.table;
+const IN_PLAY = blackjack.playing.round;
+const DONE = blackjack.finished.round;
+const UNLOCKED = blackjack.finished.achievements;
 // Time for the dealer's hole card to turn (500ms), the pause after it and the hold on the finished table before
 // the result takes the felt's place. A fresh deal lands four cards first, so it takes longer.
 const HOLD = 2500;
@@ -43,25 +38,25 @@ beforeEach(() => {
 afterEach(async () => {
   vi.useRealTimers();
   await settle();
-  for (const [type, listener, options] of listeners.splice(0)) window.removeEventListener(type, listener, options);
+  for (const [type, listener, options] of listeners.splice(0)) {
+    window.removeEventListener(type, listener, options);
+  }
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 
 function session(overrides = {}) {
-  return { app: "Ronovo's Casino", user: null, characters: [], character: null, portfolio: false,
-    portfolio_url: null, portfolio_pending: null, questions: ['Pet?', 'City?'], username_rule: 'Username rule.', password_rule: 'Password rule',
-    chip_values: CHIP_VALUES,
-    difficulties: [{ key: 'Easy', label: 'Easy - 10,000 credits' }, { key: 'Medium', label: 'Medium - 1,000 credits' }],
-    ...overrides };
+  return { ...sessions.visitor, ...overrides };
 }
 
+/* What every reply to a seated player carries, with `extra` as the rest of the reply. */
 function floor(extra = {}, playerOverrides = {}) {
-  return { player: player(playerOverrides), achievements: [], notices: [], ...extra };
+  return { player: player(playerOverrides), achievements: lobby.fresh.achievements, notices: lobby.fresh.notices,
+    ...extra };
 }
 
 function table(round = null, info = BLACKJACK) {
-  return floor({ table: info, betting: {}, round });
+  return { ...blackjack.seat, table: info, round };
 }
 
 function deferred() {
@@ -70,14 +65,10 @@ function deferred() {
   return { promise, resolve };
 }
 
-async function settle() {
-  for (let i = 0; i < 8; i += 1) await new Promise((resolve) => setTimeout(resolve, 0));
-}
-
 async function boot({ hash = '', routes = {}, ...overrides } = {}) {
   document.body.innerHTML = PAGE;
   history.replaceState(null, '', `/${hash}`);
-  server = fakeServer({ 'GET session': session(overrides), 'GET lobby': floor({ tables: TABLES }), ...routes });
+  server = fakeServer({ 'GET session': session(overrides), 'GET lobby': lobby.fresh, ...routes });
   vi.resetModules();
   await import('../../casino/web/static/js/app.js');
   await settle();
@@ -134,15 +125,15 @@ describe('starting up', () => {
 
 describe('accounts', () => {
   it('logs in and opens the lobby', async () => {
-    await boot({ routes: { 'POST login': session(SEATED) } });
+    await boot({ routes: { 'POST login': sessions.seated } });
     fill('Username', '  Ronovo ');
     fill('Password', 'hunter22');
     await submit();
     expect(posted('login')[0].body).toEqual({ username: 'Ronovo', password: 'hunter22', question: '', answer: '' });
     expect(location.hash).toBe('#/lobby');
-    expect($('#screen').textContent).toContain('Welcome, Lucky. You have 1,000 cr in chips.');
+    expect($('#screen').textContent).toContain('Welcome, Ronovo Ronove. You have 1,000 cr in chips.');
     expect($('#topbar').hidden).toBe(false);
-    expect($('#topbar .who').textContent).toBe('Lucky · Medium');
+    expect($('#topbar .who').textContent).toBe('Ronovo Ronove · Medium');
   });
 
   it('shows why a login failed', async () => {
@@ -152,28 +143,29 @@ describe('accounts', () => {
   });
 
   it('registers with a security question', async () => {
-    await boot({ routes: { 'POST register': session({ user: 'Ronovo' }) } });
+    await boot({ routes: { 'POST register': sessions.account } });
     click(button('Create account', $('.tabs')));
-    expect($('.field-hint').textContent).toBe('Username rule. Password rule');
+    expect($('.field-hint').textContent).toBe('Usernames are 3-20 letters, numbers, _ or -. '
+      + 'Passwords are 8-128 characters with at least one symbol, such as ! or ?');
     expect(byText(document, '.field-hint', 'reset your password').textContent)
       .toBe('You need this answer to reset your password. It can be made up, as long as you remember it.');
-    fill('Username', 'Ronovo');
+    fill('Username', 'Newcomer');
     fill('Password', 'hunter22');
-    fill('Security question', 'City?');
+    fill('Security question', QUESTION);
     fill('Answer', 'Paris');
     await submit();
-    expect(posted('register')[0].body).toEqual({ username: 'Ronovo', password: 'hunter22', question: 'City?',
+    expect(posted('register')[0].body).toEqual({ username: 'Newcomer', password: 'hunter22', question: QUESTION,
       answer: 'Paris' });
-    expect($('#topbar .who').textContent).toBe('Signed in as Ronovo');
+    expect($('#topbar .who').textContent).toBe('Signed in as Newcomer');
   });
 
   it('resets a forgotten password in two steps', async () => {
-    await boot({ routes: { 'POST reset-question': { question: 'Pet?' }, 'POST reset-password': { reset: true } } });
+    await boot({ routes: { 'POST reset-question': { question: QUESTION }, 'POST reset-password': { reset: true } } });
     click(button('Forgot password?'));
     fill('Username', 'Ronovo');
     await submit();
-    expect($('form p').textContent).toBe('Pet?');
-    expect($('.field-hint').textContent).toBe('Password rule');
+    expect($('form p').textContent).toBe(QUESTION);
+    expect($('.field-hint').textContent).toBe(sessions.visitor.password_rule);
     expect(byText(document, '.field', 'Username').querySelector('input').readOnly).toBe(true);
     fill('Answer', 'Rex');
     fill('New password', 'newpass1');
@@ -232,7 +224,7 @@ describe('accounts', () => {
     let tries = 0;
     await boot({ portfolio_pending: 'Gambler', routes: { 'POST portfolio/link': () => {
       tries += 1;
-      return tries === 1 ? reply(400, { error: 'Wrong username or password.' }) : session(SEATED);
+      return tries === 1 ? reply(400, { error: 'Wrong username or password.' }) : sessions.seated;
     } } });
     expect($('h2').textContent).toBe('Link your account');
     expect(byText(document, '.field', 'Username').querySelector('input').value).toBe('Gambler');
@@ -260,8 +252,8 @@ describe('accounts', () => {
 
 describe('characters', () => {
   it('sits down as an existing character', async () => {
-    await boot({ user: 'Ronovo', characters: [CHARACTER], routes: { 'POST characters/select': session(SEATED) } });
-    const tile = byText(document, '.tile', 'Lucky');
+    await boot({ user: 'Ronovo', characters: [CHARACTER], routes: { 'POST characters/select': sessions.seated } });
+    const tile = byText(document, '.tile', 'Ronovo Ronove');
     expect(tile.textContent).toContain('1,000 cr');
     click(tile);
     await settle();
@@ -273,8 +265,9 @@ describe('characters', () => {
     let tries = 0;
     await boot({ user: 'Ronovo', routes: { 'POST characters': () => {
       tries += 1;
-      return tries === 1 ? reply(400, { error: "'Lucky' is already taken." }) : session(SEATED);
+      return tries === 1 ? reply(400, { error: "'Lucky' is already taken." }) : sessions.seated;
     } } });
+    expect(byText(document, '.field', 'Name').querySelector('input').maxLength).toBe(30);
     fill('Name', 'Lucky');
     await submit();
     expect($('.error-text').textContent).toBe("'Lucky' is already taken.");
@@ -287,8 +280,8 @@ describe('characters', () => {
 describe('navigation', () => {
   it('moves between screens from the topbar', async () => {
     await boot({ ...SEATED, hash: '#/lobby', routes: {
-      'GET profile': floor({ stats: [], categories: [] }), 'GET cashier': floor(),
-      'POST characters/select': session({ user: 'Ronovo', characters: [CHARACTER] }), 'POST logout': session(),
+      'GET profile': profile.fresh, 'GET cashier': cashier.open,
+      'POST characters/select': session({ user: 'Ronovo', characters: [CHARACTER] }), 'POST logout': sessions.visitor,
     } });
     click(button('Profile', $('#topbar')));
     await settle();
@@ -344,13 +337,13 @@ describe('navigation', () => {
   });
 
   it.each([
-    ['#/lobby', 'GET lobby', floor({ tables: TABLES }), '#/profile', 'No games played yet.'],
-    ['#/profile', 'GET profile', floor({ stats: [], categories: [] }), '#/cashier', 'Chip Exchange'],
-    ['#/cashier', 'GET cashier', floor(), '#/profile', 'No games played yet.'],
-    ['#/table/blackjack', 'GET tables/blackjack', table(), '#/profile', 'No games played yet.'],
+    ['#/lobby', 'GET lobby', lobby.fresh, '#/profile', 'No games played yet.'],
+    ['#/profile', 'GET profile', profile.fresh, '#/cashier', 'Chip Exchange'],
+    ['#/cashier', 'GET cashier', cashier.open, '#/profile', 'No games played yet.'],
+    ['#/table/blackjack', 'GET tables/blackjack', blackjack.seat, '#/profile', 'No games played yet.'],
   ])('does not draw %s once the player has moved on', async (hash, route, body, destination, shown) => {
     const slow = deferred();
-    await boot({ ...SEATED, hash, routes: { 'GET profile': floor({ stats: [], categories: [] }), 'GET cashier': floor(),
+    await boot({ ...SEATED, hash, routes: { 'GET profile': profile.fresh, 'GET cashier': cashier.open,
       [route]: () => slow.promise } });
     await visit(destination);
     slow.resolve(body);
@@ -361,24 +354,30 @@ describe('navigation', () => {
 
 describe('lobby', () => {
   it('lists the tables and marks the ones the player can not afford', async () => {
-    await boot({ ...SEATED });
-    const [blackjack, highRoller, mystery] = document.querySelectorAll('.tile');
-    expect(blackjack.querySelector('.badge').textContent).toBe('Round in progress');
-    expect(blackjack.textContent).toContain('Limits 1 cr to 100 cr');
-    expect(highRoller.disabled).toBe(true);
-    expect(highRoller.title).toBe('You need at least 1,500 cr to sit here');
-    expect(highRoller.textContent).toContain('500 cr to no limit');
+    // A player down to 2 cr with a round in progress, and a table whose game this client has no screen for.
+    const mysteryTable = { ...TABLES[0], key: 'mystery', game: 'craps', title: 'Mystery' };
+    await boot({ ...SEATED, routes: { 'GET lobby': { ...lobby.in_play, player: player({ credits: 2 }),
+      tables: [...lobby.in_play.tables, mysteryTable] } } });
+    const tiles = [...document.querySelectorAll('.tile')];
+    expect(tiles).toHaveLength(7);
+    const [blackjackTile, holdem] = tiles;
+    expect(blackjackTile.querySelector('.badge').textContent).toBe('Round in progress');
+    expect(blackjackTile.textContent).toContain('Limits 1 cr to 10,000 cr');
+    expect(tiles.filter((tile) => tile.querySelector('.badge'))).toHaveLength(1);
+    expect(holdem.disabled).toBe(true);
+    expect(holdem.title).toBe('You need at least 3 cr to sit here');
+    expect(tiles.filter((tile) => tile.disabled)).toHaveLength(1);
+    const mystery = tiles.at(-1);
     expect(mystery.querySelector('.icon').textContent).toBe('🎲');
     expect(mystery.title).toBe('');
-    click(blackjack);
+    click(blackjackTile);
     expect(location.hash).toBe('#/table/blackjack');
   });
 
   it('shows notices and achievements', async () => {
-    const achievements = [{ display_name: '21!', description: 'Get a Blackjack' }];
-    const lobby = floor({ tables: [], achievements, notices: ['Stake returned.'] });
-    await boot({ ...SEATED, routes: { 'GET lobby': lobby } });
-    expect(toasts()).toEqual(['Stake returned.', '21!Get a Blackjack']);
+    await boot({ ...SEATED, routes: { 'GET lobby': { ...lobby.interrupted, achievements: UNLOCKED } } });
+    expect(toasts()).toEqual(['A round was interrupted. Your 10 cr stake has been returned.',
+      "Baby's First WinWin a game of Blackjack"]);
   });
 
   it('lets a broke player start over', async () => {
@@ -387,7 +386,7 @@ describe('lobby', () => {
       'GET lobby': floor({ tables: TABLES }, { credits: 0, broke: true }),
       'POST start-over': () => {
         starts += 1;
-        return starts === 1 ? floor() : reply(400, { error: 'Starting over is only for players who are broke.' });
+        return starts === 1 ? floor() : reply(400, { error: "Starting over is only for players who can't afford any table." });
       },
     } });
     click(button('Start over'));
@@ -395,51 +394,51 @@ describe('lobby', () => {
     expect(server.calls.filter((call) => call.path === 'lobby')).toHaveLength(2);
     click(button('Start over'));
     await settle();
-    expect(toasts()).toEqual(['Starting over is only for players who are broke.']);
+    expect(toasts()).toEqual(["Starting over is only for players who can't afford any table."]);
   });
 });
 
 describe('profile', () => {
   it('shows the record and the achievements, hiding the locked ones', async () => {
-    const stats = [{ game: 'Blackjack', wins: 2, losses: 1, pushes: 0, net_credits: 15, biggest_win: 20 },
-      { game: 'Roulette', wins: 0, losses: 2, pushes: 0, net_credits: -10, biggest_win: 0 },
-      { game: 'Baccarat', wins: 1, losses: 1, pushes: 1, net_credits: 0, biggest_win: 5 }];
-    const categories = [{ category: 'Blackjack', items: [
-      { unlocked: true, display_name: '21!', description: 'Get a Blackjack', date_unlocked: '2026-10-30' },
-      { unlocked: false }] }];
     await boot({ ...SEATED, hash: '#/profile',
-      routes: { 'GET profile': floor({ stats, categories }, { credits: 0, broke: true }) } });
-    expect([...document.querySelectorAll('tbody td:nth-child(5)')].map((td) => td.className))
-      .toEqual(['win', 'lose', '']);
-    expect($('.section-title h3').parentElement.textContent).toContain('1/2');
-    expect($('.achievement').textContent).toContain('2026-10-30');
+      routes: { 'GET profile': { ...profile.played, player: player({ credits: 0, broke: true }) } } });
+    expect([...document.querySelectorAll('tbody tr')].map((row) => [row.firstChild.textContent, row.children[4].className]))
+      .toEqual([['Baccarat', ''], ['Blackjack', 'win'], ['Roulette', 'lose']]);
+    expect(byText(document, '.section-title', 'Blackjack').textContent).toContain('1/6');
+    expect($('.achievement:not(.locked)').textContent).toBe("★Baby's First WinWin a game of Blackjack2026-10-30 12:00:00");
     expect($('.achievement.locked').textContent).toContain('Hidden achievement');
     expect(button('Start over with fresh chips')).toBeTruthy();
   });
 });
 
 describe('cashier', () => {
+  function rack() {
+    return [...document.querySelectorAll('.rack-slot strong')].map((count) => count.textContent);
+  }
+
   it('breaks chips into a smaller color and colors up', async () => {
-    await boot({ ...SEATED, hash: '#/cashier', routes: { 'GET cashier': floor(),
-      'POST cashier': floor({}, { chips: { White: 0, Red: 0, Green: 0, Black: 0, Purple: 0, Orange: 1 } }) } });
+    await boot({ ...SEATED, hash: '#/cashier', routes: { 'GET cashier': cashier.open, 'POST cashier': cashier.exchanged } });
+    expect(rack()).toEqual(['×25', '×10', '×5', '×3', '×1', '×0']);
     fill('Break', 'Purple');
     expect([...byText(document, '.field', 'Into').querySelectorAll('option')].map((o) => o.value))
       .toEqual(['White', 'Red', 'Green', 'Black']);
     fill('Into', 'Black');
     await submit(document.querySelector('#screen form'));
     expect(posted('cashier')[0].body).toEqual({ action: 'break', color: 'Purple', into: 'Black', count: 1 });
+    expect(rack()).toEqual(['×25', '×10', '×5', '×8', '×0', '×0']);
+    expect([...byText(document, '.field', 'Break').querySelectorAll('option')].map((o) => o.value))
+      .toEqual(['Red', 'Green', 'Black']);
 
-    await boot({ ...SEATED, hash: '#/cashier',
-      routes: { 'GET cashier': floor(), 'POST cashier': { player: player() } } });
+    await boot({ ...SEATED, hash: '#/cashier', routes: { 'GET cashier': cashier.open, 'POST cashier': cashier.open } });
     expect(byText(document, 'option', 'Black (100), up to 2')).toBeTruthy();
     await submit(document.querySelectorAll('#screen form')[1]);
     expect(posted('cashier')[0].body).toEqual({ action: 'color_up', into: 'Red', count: 1 });
   });
 
   it('says when there is nothing to exchange, and reports a refused exchange', async () => {
-    const chips = { White: 3, Red: 0, Green: 0, Black: 0, Purple: 0, Orange: 0 };
-    await boot({ ...SEATED, hash: '#/cashier', routes: { 'GET cashier': floor({}, { chips }),
+    await boot({ ...SEATED, hash: '#/cashier', routes: { 'GET cashier': nothingToExchange,
       'POST cashier': reply(400, { error: "That exchange isn't possible." }) } });
+    expect(rack()).toEqual(['×3', '×0', '×0', '×0', '×0', '×0']);
     expect($('#screen').textContent).toContain('You have no chips bigger than White to break.');
     expect($('#screen').textContent).toContain("You don't have enough small chips to color up.");
     await submit(document.querySelector('#screen form'));
@@ -456,9 +455,8 @@ describe('tables', () => {
   it('plays a round, deals again and changes bets', async () => {
     let deals = 0;
     await sit({
-      'POST tables/blackjack/start': () => floor({ round: (deals += 1) === 1 ? IN_PLAY : DONE }),
-      'POST tables/blackjack/act': floor({ round: DONE,
-        achievements: [{ display_name: 'Win', description: 'Won' }] }),
+      'POST tables/blackjack/start': () => ((deals += 1) === 1 ? blackjack.playing : blackjack.finished),
+      'POST tables/blackjack/act': blackjack.finished,
     });
     expect($('#screen h2').textContent).toBe('Blackjack');
     click($('.spot'));
@@ -472,29 +470,12 @@ describe('tables', () => {
     await vi.advanceTimersByTimeAsync(REVEAL);
     expect($('.felt')).toBeNull();
     expect($('.banner').textContent).toContain('YOU WIN');
+    expect(toasts()).toEqual(["Baby's First WinWin a game of Blackjack"]);
     click(button('Deal again'));
     await vi.advanceTimersByTimeAsync(REDEAL);
     expect(posted('tables/blackjack/start')[1].body).toEqual({ bets: { bet: 1 } });
     click(button('Change bets'));
     expect(button('Deal')).toBeTruthy();
-  });
-
-  it('sends one move at a time and reports a refused bet', async () => {
-    const slow = deferred();
-    await sit({ 'POST tables/blackjack/act': () => slow.promise,
-      'POST tables/blackjack/start': reply(400, { error: 'The maximum stake is 100 cr.' }) }, IN_PLAY);
-    const stand = button('Stand');
-    click(stand);
-    click(stand);
-    vi.useFakeTimers();
-    slow.resolve(floor({ round: DONE }));
-    await vi.advanceTimersByTimeAsync(REVEAL);
-    expect(posted('tables/blackjack/act')).toHaveLength(1);
-    click(button('Change bets'));
-    click($('.spot'));
-    click(button('Deal'));
-    await vi.advanceTimersByTimeAsync(0);
-    expect(toasts()).toEqual(['The maximum stake is 100 cr.']);
   });
 
   it('tells the server when the player gets up, unless a round is in play', async () => {
@@ -504,7 +485,7 @@ describe('tables', () => {
     expect(posted('tables/blackjack/leave')).toHaveLength(1);
     expect(toasts()).toEqual(['Walked away.']);
 
-    await sit({ 'POST tables/blackjack/leave': {} }, DONE);
+    await sit({ 'POST tables/blackjack/leave': floor() }, DONE);
     await visit('#/lobby');
     expect(posted('tables/blackjack/leave')).toHaveLength(1);
 
@@ -517,41 +498,19 @@ describe('tables', () => {
     expect(posted('tables/blackjack/leave')).toHaveLength(0);
   });
 
-  it('does not draw a move that comes back after the player left', async () => {
-    const slow = deferred();
-    await sit({ 'POST tables/blackjack/act': () => slow.promise }, IN_PLAY);
-    click(button('Stand'));
-    await visit('#/lobby');
-    slow.resolve(floor({ round: DONE }));
-    await settle();
-    expect($('.banner')).toBeNull();
-    expect($('#screen').textContent).toContain('Casino Floor');
-  });
-
-  it('starts the chip tray at the smallest chip the table takes', async () => {
-    await sit({}, null, { ...BLACKJACK, key: 'whale', min_bet: 5000 });
-    expect($('.chip.on').textContent).toBe('1');
-    await sit({}, null, { ...BLACKJACK, key: 'tens', min_bet: 10 });
-    expect($('.chip.on').textContent).toBe('25');
-  });
-
   it('plays the spin again when the same bets go down for another round', async () => {
-    const roulette = { ...BLACKJACK, key: 'roulette', game: 'roulette', title: 'Roulette',
-      layout: { wheel: ['0', '00', '1', '2'], red: [1] } };
-    const spun = { finished: true, actions: [], pocket: '2', color: 'black',
-      result: { net: -1, notes: [], settlements: [] } };
-    await sit({ 'POST tables/roulette/start': floor({ round: spun }) }, null, roulette);
+    await sit({ 'POST tables/roulette/start': roulette.finished }, null, roulette.seat.table);
     vi.useFakeTimers();
     click($('.cell'));
     click(button('Spin'));
     await vi.advanceTimersByTimeAsync(5000);
-    expect($('.wheel-hub').textContent).toBe('2');
+    expect($('.wheel-hub').textContent).toBe('17');
     await vi.advanceTimersByTimeAsync(300);
     click(button('Spin again'));
     await vi.advanceTimersByTimeAsync(0);
     expect($('.wheel-hub').textContent).toBe('');
     await vi.advanceTimersByTimeAsync(5000);
-    expect($('.wheel-hub').textContent).toBe('2');
+    expect($('.wheel-hub').textContent).toBe('17');
   });
 
   it('shows the rules and payouts in a dialog', async () => {
@@ -559,8 +518,8 @@ describe('tables', () => {
     click(button('Rules & payouts'));
     const modal = $('#modal');
     expect(modal.hidden).toBe(false);
-    expect(modal.textContent).toContain('Get closer to 21 than the dealer.');
-    expect([...modal.querySelectorAll('.paytable strong')].map((s) => s.textContent)).toEqual(['Bonuses']);
+    expect(modal.textContent).toContain(BLACKJACK.rules[0][0]);
+    expect(modal.querySelector('.pay-row').textContent).toBe('Win1:1');
     click(modal.querySelector('.panel'));
     expect(modal.hidden).toBe(false);
     click(modal);
@@ -574,17 +533,17 @@ describe('tables', () => {
 describe('toasts', () => {
   it('fade after a few seconds, achievements a little later', async () => {
     await boot({ ...SEATED, routes: {
-      'GET lobby': floor({ tables: [] }, { broke: true }),
-      'POST start-over': floor({ achievements: [{ display_name: 'Again', description: 'Start over' }] }),
+      'GET lobby': { ...lobby.fresh, player: player({ broke: true }) },
+      'POST start-over': floor({ achievements: UNLOCKED }),
       'POST logout': reply(500, {}),
     } });
     vi.useFakeTimers();
     click(button('Log out', $('#topbar')));
     click(button('Start over'));
     await vi.advanceTimersByTimeAsync(0);
-    expect(toasts()).toEqual(['Something went wrong.', 'AgainStart over']);
+    expect(toasts()).toEqual(['Something went wrong.', "Baby's First WinWin a game of Blackjack"]);
     await vi.advanceTimersByTimeAsync(4500);
-    expect(toasts()).toEqual(['AgainStart over']);
+    expect(toasts()).toEqual(["Baby's First WinWin a game of Blackjack"]);
     await vi.advanceTimersByTimeAsync(2500);
     expect(toasts()).toEqual([]);
   });

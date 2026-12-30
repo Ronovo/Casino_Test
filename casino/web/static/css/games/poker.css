@@ -28,3 +28,14 @@
   .uth .uth-spots { grid-template-columns: 1fr 1fr; gap: 12px; }
   .uth-core { grid-column: 1 / -1; order: -1; }
 }
+
+/* ---------------------------------------------------------------- lobby tile */
+.tile.game-poker { --felt-tile: #1f4a7a; }
+.emblem.poker, .emblem.poker::before {
+  border-radius: 50%;
+  background: radial-gradient(circle, #1f4a7a 0 52%, transparent 53%), repeating-conic-gradient(#fff 0 18deg, #1f4a7a 18deg 60deg);
+  border: 2px solid rgba(0, 0, 0, .5);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4);
+}
+.emblem.poker::before { inset: -2px; transform: translateY(9px); z-index: -1; filter: brightness(.7); }
+.emblem.poker::after { inset: 0; display: grid; place-items: center; content: '♠'; color: #fff; font-size: 22px; }

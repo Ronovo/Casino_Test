@@ -6,13 +6,16 @@ import unittest
 from dataclasses import replace
 from pathlib import Path
 
+from casino.config import HORSES_PATH
 from casino.engine.bets import BetError
-from casino.games.racing import HorseRacingGame, new_season
+from casino.games.racing import HorseRacingGame
 from casino.rules import racing as rules
-from casino.rules.racing import Conditions, HandicapRules, Horse, Model
+from casino.rules.racing import Conditions, HandicapRules, Horse, Model, Record, Season
 from Tests.helpers import DatabaseTestCase, play, table
 
 STRENGTHS = [88.0, 85.0, 84.0, 82.0, 80.0, 79.0, 77.0, 74.0]
+MODEL = Model(spread=5.0, aptitude=4.0, weight_cost=0.5)
+HANDICAP = HandicapRules(window=8, hot_wins=2, penalty_lb=6, relief_lb=1, max_lb=30)
 
 
 class RiggedRandom(random.Random):
@@ -22,13 +25,11 @@ class RiggedRandom(random.Random):
         super().__init__(seed)
         self.script = []
 
-    def favor(self, runners, winner, second=None, third=None):
+    def favor(self, runners, winner, second=None, third=None, fourth=None):
         luck = [0.05] * runners
-        luck[winner] = 1 - 1e-9
-        if second is not None:
-            luck[second] = 1 - 1e-7
-        if third is not None:
-            luck[third] = 1 - 1e-5
+        for runner, share in ((winner, 1e-9), (second, 1e-7), (third, 1e-5), (fourth, 1e-3)):
+            if runner is not None:
+                luck[runner] = 1 - share
         self.script += luck
 
     def random(self):
@@ -93,7 +94,7 @@ class OddsMathTests(unittest.TestCase):
 
 class StrengthTests(unittest.TestCase):
     def test_trip_ground_and_weight_move_the_rating(self):
-        model = Model()
+        model = MODEL
         stayer = Horse("s", "Stayer", 80, 1.0, 0.0, "closer", "#000")
         mudder = Horse("m", "Mudder", 80, 0.0, 1.0, "closer", "#000")
         self.assertEqual(rules.strength(stayer, Conditions(8, "Good"), 0, model), 80)
@@ -114,7 +115,7 @@ class StrengthTests(unittest.TestCase):
 
 
 class HandicapRuleTests(unittest.TestCase):
-    RULES = HandicapRules()
+    RULES = HANDICAP
 
     def test_a_first_win_is_free(self):
         self.assertEqual(rules.review_weight(0, [1], self.RULES), 0)
@@ -144,6 +145,163 @@ class HandicapRuleTests(unittest.TestCase):
         self.assertEqual(rules.review_weight(4, [], self.RULES), 4)
 
 
+class SeasonTests(unittest.TestCase):
+    """A season on its own: no table, no bets and no database."""
+
+    def setUp(self):
+        self.rules = HorseRacingGame(table("09_horse_racing.json")).season_rules
+        self.horses = self.rules.horses
+        self.rng = RiggedRandom(1)
+
+    def season(self, **rules_changed):
+        return Season(replace(self.rules, **rules_changed), 1, Conditions(8, "Good"))
+
+    def race(self, season, *placed):
+        self.rng.favor(len(self.horses), *placed)
+        return season.run(self.rng)
+
+    def table(self, season):
+        return [horse.name for horse, _ in season.standings()]
+
+    def test_a_season_starts_level(self):
+        season = Season.start(self.rules, self.rng)
+        self.assertEqual((season.number, season.race, season.champion), (1, 0, None))
+        self.assertIn(season.conditions.distance, rules.DISTANCES)
+        self.assertIn(season.conditions.going, rules.GOING)
+        self.assertTrue(all(season.record(horse) == Record() for horse in self.horses))
+        self.assertEqual(self.table(season), sorted(horse.name for horse in self.horses))
+
+    def test_a_race_goes_into_the_records(self):
+        season = self.season()
+        result, following = self.race(season, 4, 1, 0, 7)
+        self.assertIs(following, season)
+        self.assertEqual((result.season, result.number, result.conditions), (1, 1, Conditions(8, "Good")))
+        self.assertEqual(season.race, 1)
+        self.assertEqual([run.horse for run in result.runs], list(self.horses))
+        self.assertEqual(sorted(run.position for run in result.runs), list(range(1, 9)))
+        self.assertEqual([result.runs[runner].position for runner in (4, 1, 0, 7)], [1, 2, 3, 4])
+        self.assertEqual(season.record(self.horses[4]), Record(starts=1, firsts=1, points=10, recent=(1,)))
+        self.assertEqual(season.record(self.horses[1]), Record(starts=1, seconds=1, points=5, recent=(2,)))
+        self.assertEqual(season.record(self.horses[0]), Record(starts=1, thirds=1, points=3, recent=(3,)))
+        self.assertEqual(season.record(self.horses[7]), Record(starts=1, points=1, recent=(4,)))
+        last = next(run for run in result.runs if run.position == 8)
+        self.assertEqual(season.record(last.horse), Record(starts=1, recent=(8,)))
+        self.assertEqual(result.standings, season.standings())
+        self.assertEqual([horse for horse, _ in result.standings[:4]], [self.horses[runner] for runner in (4, 1, 0, 7)])
+        self.assertIsNone(result.champion)
+
+    def test_a_run_tells_how_far_behind_the_winner_each_horse_finished(self):
+        result, _ = self.race(self.season(), 4, 1, 0)
+        by_place = sorted(result.runs, key=lambda run: run.position)
+        self.assertEqual(by_place[0].lengths, 0)
+        self.assertEqual([run.lengths for run in by_place], sorted(run.lengths for run in by_place))
+        self.assertEqual([run.time for run in by_place], sorted(run.time for run in by_place))
+
+    def test_the_next_race_gets_new_conditions(self):
+        season = self.season()
+        seen = set()
+        for _ in range(30):
+            self.race(season, 0)
+            seen.add(season.conditions)
+        self.assertGreater(len(seen), 5)
+        self.assertTrue(all(c.distance in rules.DISTANCES and c.going in rules.GOING for c in seen))
+
+    def test_level_on_points_the_horse_with_more_wins_leads(self):
+        season = self.season()
+        self.race(season, 7, 6, 0)
+        self.race(season, 0, 6, 1)
+        outsider, runner_up = season.record(self.horses[7]), season.record(self.horses[6])
+        self.assertEqual((outsider.points, outsider.firsts), (10, 1))
+        self.assertEqual((runner_up.points, runner_up.firsts, runner_up.seconds), (10, 0, 2))
+        table = self.table(season)
+        self.assertLess(table.index(self.horses[7].name), table.index(self.horses[6].name))
+
+    def test_level_on_points_and_wins_the_horse_with_more_seconds_leads(self):
+        season = self.season()
+        self.race(season, 0, 7, 6, 1)
+        self.race(season, 0, 1, 2, 6)
+        self.race(season, 0, 1, 2, 6)
+        once_second, often_placed = season.record(self.horses[7]), season.record(self.horses[6])
+        self.assertEqual((once_second.points, once_second.seconds), (5, 1))
+        self.assertEqual((often_placed.points, often_placed.seconds), (5, 0))
+        self.assertLess(self.horses[6].name, self.horses[7].name)
+        table = self.table(season)
+        self.assertLess(table.index(self.horses[7].name), table.index(self.horses[6].name))
+
+    def test_level_on_everything_the_table_goes_by_name(self):
+        season = self.season()
+        self.race(season, 0, 1, 2)
+        self.race(season, 1, 0, 2)
+        self.assertEqual(replace(season.record(self.horses[0]), recent=()),
+                         replace(season.record(self.horses[1]), recent=()))
+        self.assertEqual(self.table(season)[:2], sorted(horse.name for horse in self.horses[:2]))
+
+    def test_the_stewards_weigh_down_a_repeat_winner_and_its_next_race_feels_it(self):
+        season = self.season()
+        first, _ = self.race(season, 0)
+        second, _ = self.race(season, 0)
+        favorite = self.horses[0]
+        self.assertEqual((first.weight_changes, second.weight_changes), ([], [(favorite, 0, 6)]))
+        self.assertEqual(season.record(favorite).weight, 6)
+        level = Season(self.rules, 1, season.conditions)
+        self.assertAlmostEqual(level.strengths()[0] - season.strengths()[0], 6 * self.rules.model.weight_cost)
+        self.assertEqual(season.strengths()[1:], level.strengths()[1:])
+        third, _ = self.race(season, 1)
+        self.assertEqual((third.runs[0].weight, third.runs[1].weight), (6, 0))
+
+    def test_a_season_remembers_only_a_horses_latest_form(self):
+        season = self.season()
+        placed = []
+        for race in range(rules.FORM_LENGTH + 3):
+            result, _ = self.race(season, race % 8)
+            placed.append(result.runs[0].position)
+        self.assertEqual(season.record(self.horses[0]).starts, rules.FORM_LENGTH + 3)
+        self.assertEqual(season.record(self.horses[0]).recent, tuple(placed[-rules.FORM_LENGTH:]))
+
+    def test_the_last_race_crowns_the_leader_and_a_new_season_follows(self):
+        season = self.season(length=3)
+        for _ in range(2):
+            result, following = self.race(season, 4)
+            self.assertIsNone(result.champion)
+            self.assertIs(following, season)
+        result, following = self.race(season, 4)
+        self.assertEqual(result.champion, self.horses[4])
+        self.assertEqual((result.season, result.number, season.race), (1, 3, 3))
+        self.assertEqual(result.standings[0], (self.horses[4], season.record(self.horses[4])))
+        self.assertEqual(season.record(self.horses[4]).firsts, 3)
+
+        self.assertIsNot(following, season)
+        self.assertEqual((following.number, following.race, following.champion), (2, 0, self.horses[4].name))
+        self.assertTrue(all(following.record(horse) == Record() for horse in self.horses))
+        self.assertIn(following.conditions.distance, rules.DISTANCES)
+
+    def test_a_saved_season_comes_back_as_it_was(self):
+        season = self.season()
+        self.race(season, 0)
+        self.race(season, 0, 3, 5)
+        saved = json.loads(json.dumps(season.saved()))
+        again = Season.restore(self.rules, saved)
+        self.assertEqual((again.number, again.race, again.champion, again.conditions),
+                         (season.number, season.race, season.champion, season.conditions))
+        self.assertEqual(again.standings(), season.standings())
+        self.assertEqual(again.strengths(), season.strengths())
+        self.assertEqual(again.saved(), saved)
+        self.assertEqual(again.run(random.Random(3))[0], season.run(random.Random(3))[0])
+
+    def test_a_reigning_champion_is_saved_with_the_season(self):
+        _, following = self.race(self.season(length=1), 2)
+        again = Season.restore(self.rules, json.loads(json.dumps(following.saved())))
+        self.assertEqual((again.number, again.champion), (2, self.horses[2].name))
+
+    def test_nothing_saved_or_another_stable_is_no_season(self):
+        self.assertIsNone(Season.restore(self.rules, None))
+        saved = self.season().saved()
+        newcomer = replace(self.horses[0], key="newcomer")
+        self.assertIsNone(Season.restore(replace(self.rules, horses=[newcomer, *self.horses[1:]]), saved))
+        self.assertIsNone(Season.restore(replace(self.rules, horses=self.horses[1:]), saved))
+        self.assertIsNotNone(Season.restore(replace(self.rules, horses=self.horses[::-1]), saved))
+
+
 class RacingGameTests(DatabaseTestCase):
     def setUp(self):
         super().setUp()
@@ -153,11 +311,18 @@ class RacingGameTests(DatabaseTestCase):
     def session(self, credits=10_000, name="Punter"):
         return self.make_session(credits=credits, rng=RiggedRandom(1), name=name)
 
-    def bet(self, horse, kind, amount):
-        return {"horse": self.keys[horse], "kind": kind, "amount": amount}
+    def spot(self, horse, kind):
+        return f"{self.keys[horse]}:{kind}"
 
     def price(self, session, horse, kind):
         return self.game.odds(self.game.season(session))[horse][kind]
+
+    def stabled(self, horses):
+        """The racing game with these horses in its stable file."""
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "horses.json"
+            path.write_text(json.dumps(horses), encoding="utf-8")
+            return HorseRacingGame(table("09_horse_racing.json"), path)
 
     def test_race_card_lists_every_horse_with_prices(self):
         card = self.game.betting_view(self.session())
@@ -166,16 +331,21 @@ class RacingGameTests(DatabaseTestCase):
         self.assertIn(card["conditions"]["distance"], rules.DISTANCES)
         self.assertIn(card["conditions"]["going"], rules.GOING)
         for runner in card["runners"]:
-            self.assertRegex(runner["odds"]["win"], r"^\d+:\d+$")
+            self.assertEqual(list(runner["spots"]), ["win", "place", "show"])
+            win = runner["spots"]["win"]
+            self.assertEqual((win["key"], win["placed"]), (f"{runner['key']}:win", True))
+            self.assertRegex(win["pays"], r"^\d+:\d+$")
             self.assertEqual(runner["weight"], 0)
+        self.assertEqual(self.game.layout()["bets"], [{"key": "win", "name": "Win"}, {"key": "place", "name": "Place"},
+                                                      {"key": "show", "name": "Show"}])
 
     def test_many_bets_on_many_horses_settle_independently(self):
         session = self.session()
         prices = {(horse, kind): self.price(session, horse, kind) for horse in range(8) for kind in rules.BET_PLACES}
-        bets = [self.bet(horse, kind, 10) for (horse, kind), price in prices.items() if price is not None]
+        bets = {self.spot(horse, kind): 10 for (horse, kind), price in prices.items() if price is not None}
         self.assertGreaterEqual(len(bets), 20)
         session.rng.favor(8, winner=5, second=2, third=7)
-        current = play(self.game, session, {"bets": bets})
+        current = play(self.game, session, bets)
 
         self.assertEqual([r["position"] for r in current.runners if r["key"] in
                           (self.keys[5], self.keys[2], self.keys[7])], [2, 1, 3])
@@ -195,8 +365,8 @@ class RacingGameTests(DatabaseTestCase):
         session = self.session()
         place, show = self.price(session, 3, "place"), self.price(session, 6, "show")
         session.rng.favor(8, winner=0, second=3, third=6)
-        play(self.game, session, {"bets": [self.bet(3, "win", 20), self.bet(3, "place", 20), self.bet(6, "show", 20),
-                                           self.bet(6, "place", 20)]})
+        play(self.game, session, {self.spot(3, "win"): 20, self.spot(3, "place"): 20, self.spot(6, "show"): 20,
+                                  self.spot(6, "place"): 20})
         self.assertEqual(session.wallet.total, 10_000 - 80 + (20 + int(20 * place)) + (20 + int(20 * show)))
 
     def test_longshot_win_pays_the_price_on_the_board(self):
@@ -204,37 +374,34 @@ class RacingGameTests(DatabaseTestCase):
         price = self.price(session, 7, "win")
         self.assertGreaterEqual(price, 15)
         session.rng.favor(8, winner=7)
-        play(self.game, session, {"bets": [self.bet(7, "win", 100)]})
+        play(self.game, session, {self.spot(7, "win"): 100})
         self.assertEqual(session.wallet.total, 10_000 + 100 * price)
         self.assertIn("Racing_Longshot", self.unlocked(session))
 
-    def test_repeat_bets_merge_and_respect_the_table_maximum(self):
+    def test_a_spot_takes_the_table_maximum_and_no_more(self):
         session = self.session(credits=100_000)
         session.rng.favor(8, winner=1)
-        current = play(self.game, session, {"bets": [self.bet(0, "win", 30), self.bet(0, "win", 20)]})
+        with self.assertRaisesRegex(BetError, r"Win \(Midnight Ledger\): the maximum stake is 5,000 cr"):
+            self.game.start(session, {self.spot(0, "win"): 5001})
+        current = play(self.game, session, {self.spot(0, "win"): 5000})
         self.assertEqual([(s.bet.amount, s.bet.label) for s in current.settlements],
-                         [(50, f"Win ({self.game.horses[0].name})")])
-        with self.assertRaisesRegex(BetError, "maximum"):
-            self.game.start(session, {"bets": [self.bet(0, "win", 5000), self.bet(0, "win", 1)]})
+                         [(5000, f"Win ({self.game.horses[0].name})")])
 
     def test_bad_bets_are_refused_and_cost_nothing(self):
         session = self.session(credits=100)
         unpriced = next(((horse, kind) for horse in range(8) for kind in rules.BET_PLACES
                          if self.price(session, horse, kind) is None), None)
-        bad = [{}, {"bets": []}, {"bets": "all of them"}, {"bets": [5]},
-               {"bets": [{"horse": "pegasus", "kind": "win", "amount": 5}]},
-               {"bets": [{"horse": self.keys[0], "kind": "exacta", "amount": 5}]},
-               {"bets": [{"horse": ["x"], "kind": {}, "amount": 5}]},
-               {"bets": [self.bet(0, "win", 0)]}, {"bets": [self.bet(0, "win", -5)]},
-               {"bets": [self.bet(0, "win", 2.5)]}, {"bets": [self.bet(0, "win", 5001)]},
-               {"bets": [self.bet(0, "win", 60), self.bet(1, "win", 60)]}]
+        bad = [{}, {"bets": [{"horse": self.keys[0], "kind": "win", "amount": 5}]}, {"pegasus:win": 5},
+               {self.spot(0, "exacta"): 5}, {self.keys[0]: 5}, {self.spot(0, "win"): [5]},
+               {self.spot(0, "win"): 0}, {self.spot(0, "win"): -5}, {self.spot(0, "win"): 2.5},
+               {self.spot(0, "win"): 5001}, {self.spot(0, "win"): 60, self.spot(1, "win"): 60}]
         if unpriced:
-            bad.append({"bets": [self.bet(*unpriced, 5)]})
+            bad.append({self.spot(*unpriced): 5})
         for bets in bad:
             with self.subTest(bets=bets), self.assertRaises(BetError):
                 self.game.start(session, bets)
         self.assertEqual(session.wallet.total, 100)
-        self.assertEqual(self.game.season(session)["race"], 0)
+        self.assertEqual(self.game.season(session).race, 0)
 
     def test_a_bet_the_board_does_not_price_is_refused(self):
         lopsided = replace(self.game.table, settings={**self.game.table.settings,
@@ -242,14 +409,15 @@ class RacingGameTests(DatabaseTestCase):
         game = HorseRacingGame(lopsided)
         session = self.session()
         self.assertIsNone(game.odds(game.season(session))[0]["show"])
-        self.assertIsNone(game.betting_view(session)["runners"][0]["odds"]["show"])
-        with self.assertRaisesRegex(BetError, "no Show price"):
-            game.start(session, {"bets": [{"horse": self.keys[0], "kind": "show", "amount": 5}]})
+        show = game.betting_view(session)["runners"][0]["spots"]["show"]
+        self.assertEqual((show["pays"], show["placed"]), (None, False))
+        with self.assertRaisesRegex(BetError, "There is no Show price on Midnight Ledger for this race."):
+            game.start(session, {self.spot(0, "show"): 5})
 
     def test_results_update_the_standings(self):
         session = self.session()
         session.rng.favor(8, winner=4, second=1, third=0)
-        current = play(self.game, session, {"bets": [self.bet(4, "win", 5)]})
+        current = play(self.game, session, {self.spot(4, "win"): 5})
         standings = current.view()["standings"]
         self.assertEqual([row["key"] for row in standings[:3]], [self.keys[4], self.keys[1], self.keys[0]])
         self.assertEqual([row["points"] for row in standings[:4]], [10, 5, 3, 1])
@@ -260,7 +428,7 @@ class RacingGameTests(DatabaseTestCase):
     def test_season_survives_a_new_session(self):
         session = self.session()
         session.rng.favor(8, winner=4)
-        play(self.game, session, {"bets": [self.bet(4, "win", 5)]})
+        play(self.game, session, {self.spot(4, "win"): 5})
         again = type(session)(self.db, session.character, session.wallet, rng=RiggedRandom(9))
         card = HorseRacingGame(table("09_horse_racing.json")).betting_view(again)
         self.assertEqual(card["race"], 2)
@@ -269,39 +437,44 @@ class RacingGameTests(DatabaseTestCase):
     def test_a_changed_stable_starts_a_fresh_season(self):
         session = self.session()
         session.rng.favor(8, winner=4)
-        play(self.game, session, {"bets": [self.bet(4, "win", 5)]})
-        season = self.game.season(session)
-        season["horses"]["retired"] = season["horses"].pop(self.keys[0])
-        self.db.save_table_state(session.character.id, self.game.table.key, season)
-        fresh = self.game.season(session)
-        self.assertEqual((fresh["season"], fresh["race"]), (1, 0))
-        self.assertEqual(set(fresh["horses"]), set(self.keys))
+        play(self.game, session, {self.spot(4, "win"): 5})
+        self.assertEqual(self.game.season(session).race, 1)
+        stable = json.loads(Path(HORSES_PATH).read_text(encoding="utf-8"))
+        stable[0]["key"] = "newcomer"
+        changed = self.stabled(stable)
+        fresh = changed.season(session)
+        self.assertEqual((fresh.number, fresh.race), (1, 0))
+        card = changed.betting_view(session)
+        self.assertEqual((card["race"], card["runners"][0]["key"]), (1, "newcomer"))
 
     def test_the_stable_needs_four_horses_with_unique_keys(self):
         horse = {"key": "a", "name": "A", "rating": 80, "stamina": 0, "mud": 0, "style": "front", "silks": "#000"}
-        with tempfile.TemporaryDirectory() as tmp:
-            path = Path(tmp) / "horses.json"
-            for stable in ([horse] * 3, [horse] * 4):
-                path.write_text(json.dumps(stable), encoding="utf-8")
-                with self.subTest(horses=len(stable)), self.assertRaises(ValueError):
-                    HorseRacingGame(table("09_horse_racing.json"), path)
+        for stable in ([horse] * 3, [horse] * 4):
+            with self.subTest(horses=len(stable)), self.assertRaises(ValueError):
+                self.stabled(stable)
+
+    def test_a_horse_must_run_in_a_style_the_client_can_draw(self):
+        stable = [{"key": key, "name": key.upper(), "rating": 80, "stamina": 0, "mud": 0, "style": style, "silks": "#000"}
+                  for key, style in (("a", "front"), ("b", "stalker"), ("c", "closer"), ("d", "sprinter"))]
+        with self.assertRaisesRegex(ValueError, "unknown running style in horses.json 'sprinter'"):
+            self.stabled(stable)
+        stable[3]["style"] = "closer"
+        self.assertEqual(len(self.stabled(stable).horses), 4)
 
     def test_a_horse_that_keeps_winning_is_weighted_down_and_its_odds_lengthen(self):
         session = self.session()
         favorite = 0
         for race in range(1, 7):
             session.rng.favor(8, winner=favorite)
-            current = play(self.game, session, {"bets": [self.bet(favorite, "win", 1)]})
-            weight = self.game.season(session)["horses"][self.keys[favorite]]["weight"]
+            current = play(self.game, session, {self.spot(favorite, "win"): 1})
+            weight = self.game.season(session).record(self.game.horses[favorite]).weight
             # The first win is free; every win after it adds weight.
             self.assertEqual(weight, (race - 1) * 6)
         self.assertIn("Stewards: Midnight Ledger goes from +24 lb to +30 lb.", current.notes)
 
         season = self.game.season(session)
-        weighted = self.game.odds(season)[favorite]["win"]
-        season["horses"][self.keys[favorite]]["weight"] = 0
-        unweighted = self.game.odds(season)[favorite]["win"]
-        self.assertGreater(weighted, unweighted)
+        level = Season(self.game.season_rules, season.number, season.conditions)
+        self.assertGreater(self.game.odds(season)[favorite]["win"], self.game.odds(level)[favorite]["win"])
 
     def test_forty_races_crown_a_champion_and_start_a_new_season(self):
         session = self.session()
@@ -309,7 +482,7 @@ class RacingGameTests(DatabaseTestCase):
         for race in range(1, 41):
             card = self.game.betting_view(session)
             self.assertEqual((card["season"], card["race"]), (1, race))
-            current = play(self.game, session, {"bets": [self.bet(race % 8, "win", 1)]})
+            current = play(self.game, session, {self.spot(race % 8, "win"): 1})
             results.append(current)
             self.assertEqual(current.season_over is not None, race == 40)
 
@@ -334,29 +507,24 @@ class SeasonBalanceTests(unittest.TestCase):
     """Seasons simulated straight from the rules, with no database, to judge the handicapping as a whole."""
 
     def seasons(self, handicap, count=200):
-        game = HorseRacingGame(table("09_horse_racing.json"))
-        game.handicap = handicap
+        season_rules = replace(HorseRacingGame(table("09_horse_racing.json")).season_rules, handicap=handicap)
         rng = random.Random(11)
-        wins = {horse.key: 0 for horse in game.horses}
+        wins = {horse.key: 0 for horse in season_rules.horses}
         titles = dict(wins)
         most_in_a_season = []
+        season = Season.start(season_rules, rng)
         for _ in range(count):
-            season = new_season(1, game.horses, Conditions(8, "Good"), None)
-            for _ in range(game.season_length):
-                conditions = Conditions(rng.choice(list(rules.DISTANCES)), rng.choice(list(rules.GOING)))
-                strengths = [rules.strength(horse, conditions, season["horses"][horse.key]["weight"], game.model)
-                             for horse in game.horses]
-                order = rules.finishing_order(rules.run_race(strengths, game.model.spread, rng))
-                game.record_result(season, {game.horses[runner].key: place for place, runner in enumerate(order, 1)})
-            for key, record in season["horses"].items():
-                wins[key] += record["firsts"]
-            titles[game.standings(season)[0]["key"]] += 1
-            most_in_a_season.append(max(record["firsts"] for record in season["horses"].values()))
+            for _ in range(season_rules.length):
+                result, season = season.run(rng)
+            for horse, record in result.standings:
+                wins[horse.key] += record.firsts
+            titles[result.champion.key] += 1
+            most_in_a_season.append(max(record.firsts for _, record in result.standings))
         return wins, titles, most_in_a_season, count
 
     def test_handicapping_reins_in_the_best_horse_without_making_ability_irrelevant(self):
-        free_wins, free_titles, free_most, count = self.seasons(HandicapRules(penalty_lb=0, relief_lb=0))
-        wins, titles, most, _ = self.seasons(HandicapRules())
+        free_wins, free_titles, free_most, count = self.seasons(replace(HANDICAP, penalty_lb=0, relief_lb=0))
+        wins, titles, most, _ = self.seasons(HANDICAP)
         best, worst = "midnight_ledger", "slow_clap"
         races = count * 40
 
@@ -371,16 +539,17 @@ class SeasonBalanceTests(unittest.TestCase):
 
     def test_the_house_keeps_an_edge_on_every_kind_of_bet(self):
         game = HorseRacingGame(table("09_horse_racing.json"))
+        model = game.season_rules.model
         rng = random.Random(5)
         staked = {kind: 0 for kind in rules.BET_PLACES}
         returned = dict(staked)
         for _ in range(4000):
             conditions = Conditions(rng.choice(list(rules.DISTANCES)), rng.choice(list(rules.GOING)))
             weights = [rng.choice([0, 0, 4, 8, 12]) for _ in game.horses]
-            strengths = [rules.strength(horse, conditions, weight, game.model)
+            strengths = [rules.strength(horse, conditions, weight, model)
                          for horse, weight in zip(game.horses, weights)]
-            chances = rules.finish_probabilities(strengths, game.model.spread)
-            order = rules.finishing_order(rules.run_race(strengths, game.model.spread, rng))
+            chances = rules.finish_probabilities(strengths, model.spread)
+            order = rules.finishing_order(rules.run_race(strengths, model.spread, rng))
             for place, runner in enumerate(order, 1):
                 for kind, places in rules.BET_PLACES.items():
                     price = rules.offered_odds(chances[runner][kind], game.margin)

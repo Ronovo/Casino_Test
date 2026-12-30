@@ -17,6 +17,7 @@
   },
   "paytable": {
     "win": 1,
-    "natural": 1.5
+    "natural": 1.5,
+    "insurance": 2
   }
 }

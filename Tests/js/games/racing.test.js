@@ -1,22 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from '../../../casino/web/static/js/games/racing.js';
+import replies from '../../fixtures/racing.json';
 import { byText, click, makeCtx, mount } from '../helpers.js';
 
-const table = { layout: { season_length: 40 } };
-const conditions = { distance: 8, going: 'Good' };
-const runners = [
-  { key: 'alpha', name: 'Alpha', silks: '#111', style: 'front', weight: 0, recent: [],
-    odds: { win: '3:1', place: '1:1', show: null } },
-  { key: 'bravo', name: 'Bravo', silks: '#222', style: 'closer', weight: 6, recent: [1, 2, 3, 4, 5, 6],
-    odds: { win: '9:1', place: '4:1', show: '2:1' } },
-];
-const standings = [
-  { key: 'alpha', name: 'Alpha', silks: '#111', starts: 2, firsts: 1, seconds: 0, thirds: 1, points: 13, weight: 0,
-    recent: [1, 3] },
-  { key: 'bravo', name: 'Bravo', silks: '#222', starts: 2, firsts: 0, seconds: 1, thirds: 0, points: 5, weight: 6,
-    recent: [2, 4] },
-];
-const RESULT = { net: 30, notes: ['Alpha wins by 1.2 lengths.'], settlements: [] };
+const { table } = replies.seat;
 
 let frames;
 
@@ -38,21 +25,12 @@ function tab(el, name) {
   click(byText(el, '.tabs button', name));
 }
 
-function race(overrides = {}) {
-  return { finished: true, actions: [], result: RESULT, standings, season_over: null,
-    race: { season: 1, number: 3, ...conditions },
-    runners: [
-      { key: 'alpha', name: 'Alpha', silks: '#111', style: 'front', weight: 0, position: 1, time: 97.6, lengths: 0 },
-      { key: 'bravo', name: 'Bravo', silks: '#222', style: 'closer', weight: 6, position: 4, time: 98, lengths: 2 },
-      { key: 'charlie', name: 'Charlie', silks: '#333', style: 'stalker', weight: 0, position: 11, time: 99,
-        lengths: 8 },
-    ], ...overrides };
-}
-
 describe('horse racing', () => {
   it('lists the card, drops stakes the new card does not price, and sends bets', () => {
-    const betting = { season: 1, race: 3, champion: null, conditions, runners, standings };
-    const ctx = makeCtx({ table, betting, local: { stakes: { 'alpha|show': 5, 'gone|win': 5, 'alpha|win': 5 } } });
+    // The seventh race of the season: Gale Warning carries weight and there is no Show price on Midnight Ledger.
+    const { betting } = replies.card;
+    const stakes = { 'midnight_ledger:show': 5, 'gone:win': 5, 'midnight_ledger:win': 5 };
+    const ctx = makeCtx({ table, betting, visit: { stakes } });
     ctx.rerender = () => {
       el.replaceChildren();
       render(ctx, el);
@@ -60,49 +38,53 @@ describe('horse racing', () => {
     const el = mount();
     expect(render(ctx, el)).toBe(0);
     expect([...el.children].map((child) => child.className)).toEqual(['bet-bar', 'felt turf', 'hint']);
-    expect(ctx.local.stakes).toEqual({ 'alpha|win': 5 });
-    expect(el.textContent).toContain('Season 1 · Race 3 of 40 · 8 furlongs · Good going');
+    expect(ctx.visit.stakes).toEqual({ 'midnight_ledger:win': 5 });
+    expect([...el.querySelectorAll('.race-card th')].slice(-3).map((th) => th.textContent)).toEqual(['Win', 'Place', 'Show']);
+    expect(el.textContent).toContain('Season 1 · Race 7 of 40 · 5 furlongs · Firm going');
     expect(el.textContent).not.toContain('Reigning champion');
     expect(el.querySelector('.leaderboard')).toBeNull();
 
-    const show = byText(el, '.tote tr', 'Alpha').querySelectorAll('.price')[2];
-    expect(show.disabled).toBe(true);
-    expect(show.textContent).toBe('-');
-    const bravo = byText(el, 'tbody tr', 'Bravo');
-    expect(bravo.textContent).toContain('+6 lb');
-    expect(bravo.textContent).toContain('2-3-4-5-6');
-    click(bravo.querySelectorAll('.price')[1]);
-    expect(byText(el, 'tbody tr', 'Bravo').querySelector('.price.on .marker').textContent).toBe('5');
+    const favorite = byText(el, '.tote tr', 'Midnight Ledger');
+    expect(favorite.textContent).toContain('Stalker');
+    expect(favorite.textContent).toContain('level');
+    expect([...favorite.querySelectorAll('.price')].map((price) => price.firstChild.textContent)).toEqual(['3:2', '2:5', '-']);
+    expect(favorite.querySelectorAll('.price')[2].disabled).toBe(true);
+    const gale = byText(el, 'tbody tr', 'Gale Warning');
+    expect(gale.textContent).toContain('+6 lb');
+    expect(gale.textContent).toContain('6-1-4-3-1');
+    click(gale.querySelectorAll('.price')[1]);
+    expect(byText(el, 'tbody tr', 'Gale Warning').querySelector('.price.on .marker').textContent).toBe('5');
 
     tab(el, 'Standings');
-    expect(ctx.local.tab).toBe('standings');
+    expect(ctx.visit.tab).toBe('standings');
     expect(el.querySelector('.tote')).toBeNull();
     const leaderboard = el.querySelector('.felt .leaderboard');
-    expect(leaderboard.textContent).toContain('after 2 of 40 races');
+    expect(leaderboard.textContent).toContain('after 6 of 40 races');
     expect(leaderboard.querySelector('tbody tr').className).toBe('me');
+    expect(leaderboard.querySelector('tbody tr').textContent).toContain('Gale Warning');
     tab(el, 'Race card');
     expect(el.querySelector('.felt .tote')).toBeTruthy();
     click(byText(el, 'button', 'Run the race'));
-    expect(ctx.start).toHaveBeenCalledWith({ bets: [{ horse: 'alpha', kind: 'win', amount: 5 },
-      { horse: 'bravo', kind: 'place', amount: 5 }] });
+    expect(ctx.start).toHaveBeenCalledWith({ 'midnight_ledger:win': 5, 'gale_warning:place': 5 });
   });
 
   it('names the reigning champion and the first race of a season', () => {
-    const fresh = standings.map((row) => ({ ...row, starts: 0 }));
-    const betting = { season: 2, race: 1, champion: 'Alpha', conditions, runners, standings: fresh };
+    const { betting } = replies.season_over;
     const el = mount();
-    render(makeCtx({ table, betting, local: { tab: 'standings' } }), el);
-    expect(el.querySelector('.champion').textContent).toContain('Reigning champion: Alpha');
+    render(makeCtx({ table, betting, visit: { tab: 'standings' } }), el);
+    expect(el.textContent).toContain('Season 2 · Race 1 of 40');
+    expect(el.querySelector('.champion').textContent).toContain('Reigning champion: Midnight Ledger');
     expect(el.querySelector('.leaderboard tbody tr').className).toBe('');
+    expect(el.querySelector('.leaderboard tbody tr').textContent).toContain('first run');
   });
 
   it('runs the race to the line, then lays the result and the standings over the track', () => {
     const el = mount();
-    const reveal = render(makeCtx({ table, round: race() }), el);
+    const reveal = render(makeCtx({ table, round: replies.finished.round }), el);
     expect(window.scrollTo).toHaveBeenCalledWith(0, 0);
     expect([...el.children].map((child) => child.className)).toEqual(['felt turf']);
     const horses = el.querySelectorAll('.horse');
-    expect([...horses].map((h) => h.textContent)).toEqual(['🏇1st', '🏇4th', '🏇11th']);
+    expect([...horses].map((h) => h.textContent)).toEqual(['🏇1st', '🏇2nd', '🏇4th', '🏇6th', '🏇5th', '🏇3rd', '🏇7th', '🏇8th']);
     expect(horses[0].className).toBe('horse');
 
     frames.shift()(1000);
@@ -110,7 +92,7 @@ describe('horse racing', () => {
     frames.shift()(reveal * 2);
     expect(frames).toHaveLength(0);
     expect([...horses].every((h) => h.className.includes('home'))).toBe(true);
-    expect(el.querySelector('.place-badge.paid').textContent).toBe('1st');
+    expect([...el.querySelectorAll('.place-badge.paid')].map((badge) => badge.textContent)).toEqual(['1st', '2nd', '3rd']);
     expect(el.querySelector('.overlay')).toBeNull();
 
     vi.advanceTimersByTime(reveal);
@@ -120,23 +102,31 @@ describe('horse racing', () => {
     expect(overlay.querySelector('.leaderboard')).toBeNull();
     tab(overlay, 'Standings');
     expect(overlay.querySelector('.result')).toBeNull();
-    expect(overlay.querySelector('.leaderboard').textContent).toContain('after 3 of 40 races');
+    expect(overlay.querySelector('.leaderboard').textContent).toContain('after 7 of 40 races');
     tab(overlay, 'Results');
     expect(byText(overlay, 'button', 'Same bets, next race')).toBeTruthy();
   });
 
   it('shows a finished race at the line and crowns the season champion', () => {
     const el = mount();
-    const round = race({ season_over: { season: 1, champion: 'Alpha' },
-      race: { season: 1, number: 40, ...conditions } });
-    expect(render(makeCtx({ table, round, local: { shown: true } }), el)).toBe(0);
+    const { round } = replies.season_over;
+    expect(render(makeCtx({ table, round, drawn: { shown: true } }), el)).toBe(0);
     expect(frames).toHaveLength(0);
     expect(window.scrollTo).not.toHaveBeenCalled();
     expect([...el.querySelectorAll('.horse')].every((h) => h.className.includes('home'))).toBe(true);
     const overlay = el.querySelector('.overlay');
-    expect(overlay.firstChild.textContent).toBe('🏆 Alpha wins season 1!');
+    expect(overlay.firstChild.textContent).toBe('🏆 Midnight Ledger wins season 1!');
     tab(overlay, 'Standings');
-    expect(overlay.firstChild.textContent).toBe('🏆 Alpha wins season 1!');
+    expect(overlay.firstChild.textContent).toBe('🏆 Midnight Ledger wins season 1!');
     expect(overlay.querySelector('.leaderboard').textContent).toContain('after 40 of 40 races');
+  });
+
+  it('counts places past tenth in a field bigger than the stable', () => {
+    const { round } = replies.finished;
+    const el = mount();
+    render(makeCtx({ table, round: { ...round, runners: round.runners.map((runner, index) => ({ ...runner, position: index + 9 })) },
+      drawn: { shown: true } }), el);
+    expect([...el.querySelectorAll('.place-badge')].map((badge) => badge.textContent))
+      .toEqual(['9th', '10th', '11th', '12th', '13th', '14th', '15th', '16th']);
   });
 });

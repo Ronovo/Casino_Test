@@ -2,76 +2,70 @@
 from __future__ import annotations
 
 import json
+from dataclasses import asdict, dataclass, fields
 from pathlib import Path
 from typing import Any, Mapping
 
 from casino.config import HORSES_PATH
-from casino.engine.bets import Bet, BetError, Outcome, format_ratio, gather_slip, settle
-from casino.engine.game import Game, Round, TableConfig, pay_section
+from casino.engine.bets import Bet, BetError, Outcome, Spot, format_ratio, settle
+from casino.engine.game import Game, Round, TableConfig, check_keys, pay_section
 from casino.engine.session import Session
 from casino.rules import racing as rules
-from casino.rules.racing import Conditions, HandicapRules, Horse, Model
+from casino.rules.racing import HandicapRules, Horse, Model, Record, Season, SeasonRules
 
 BET_NAMES = {"win": "Win", "place": "Place", "show": "Show"}
 LONGSHOT_ODDS = 15
-FORM_LENGTH = 10
 
 
-def new_season(number: int, horses: list[Horse], conditions: Conditions, champion: str | None) -> dict[str, Any]:
-    return {"season": number, "race": 0, "champion": champion,
-            "conditions": {"distance": conditions.distance, "going": conditions.going},
-            "horses": {horse.key: {"starts": 0, "firsts": 0, "seconds": 0, "thirds": 0, "points": 0, "weight": 0,
-                                   "recent": []} for horse in horses}}
+@dataclass(frozen=True, kw_only=True)
+class Price(Spot):
+    """A horse's Win, Place or Show in one race. One with nothing to pay is too likely to be worth a price, and
+    takes no bets."""
+    horse: Horse
+    kind: str
+
+
+def horse_view(horse: Horse) -> dict[str, Any]:
+    return {"key": horse.key, "name": horse.name, "silks": horse.silks}
+
+
+def standings_view(standings: list[tuple[Horse, Record]]) -> list[dict[str, Any]]:
+    return [{**horse_view(horse), **record.as_dict()} for horse, record in standings]
 
 
 class RaceRound(Round):
-    def __init__(self, game: "HorseRacingGame", session: Session, bets: list[tuple[str, str, Bet, float]],
-                 season: dict[str, Any]):
-        super().__init__(game, session, sum(bet.amount for _, _, bet, _ in bets))
-        self.bets = bets
-        horses, records = game.horses, season["horses"]
-        conditions = Conditions(**season["conditions"])
-        weights = [records[horse.key]["weight"] for horse in horses]
-        strengths = [rules.strength(horse, conditions, weight, game.model)
-                     for horse, weight in zip(horses, weights)]
-        scores = rules.run_race(strengths, game.model.spread, session.rng)
-        order = rules.finishing_order(scores)
-        position = {horses[index].key: place for place, index in enumerate(order, 1)}
-        times, behind = rules.race_times(scores, conditions), rules.lengths_behind(scores)
+    def __init__(self, game: "HorseRacingGame", session: Session, bets: list[tuple[Price, Bet]], season: Season):
+        super().__init__(game, session, sum(bet.amount for _, bet in bets))
+        result, following = season.run(session.rng)
+        position = {run.horse.key: run.position for run in result.runs}
 
         settlements = []
-        for key, kind, bet, odds in bets:
-            won = position[key] <= rules.BET_PLACES[kind]
-            settlements.append(settle(session.wallet, bet, Outcome.WIN if won else Outcome.LOSE, odds))
+        for price, bet in bets:
+            won = position[price.horse.key] <= rules.BET_PLACES[price.kind]
+            settlements.append(settle(session.wallet, bet, Outcome.WIN if won else Outcome.LOSE, price.pays))
             if won:
                 session.unlock("Racing_Win")
-                if kind == "win" and odds >= LONGSHOT_ODDS:
+                if price.kind == "win" and price.pays >= LONGSHOT_ODDS:
                     session.unlock("Racing_Longshot")
-        paid = {(key, kind) for (key, kind, _, _), s in zip(bets, settlements) if s.outcome is Outcome.WIN}
+        paid = {(price.horse.key, price.kind) for (price, _), s in zip(bets, settlements) if s.outcome is Outcome.WIN}
         if any({(key, kind) for kind in BET_NAMES} <= paid for key, _ in paid):
             session.unlock("Racing_Across")
 
-        winner, second = horses[order[0]], order[1]
-        notes = [f"{winner.name} wins by {max(behind[second], 0.1):.1f} lengths."]
-        self.race = {"season": season["season"], "number": season["race"] + 1, **season["conditions"]}
-        changes = game.record_result(season, position)
-        notes += [f"Stewards: {name} goes from +{old} lb to +{new} lb." for name, old, new in changes]
-        self.runners = [{"key": horse.key, "name": horse.name, "silks": horse.silks, "style": horse.style,
-                         "weight": weights[index], "position": position[horse.key], "time": times[index],
-                         "lengths": round(behind[index], 1)}
-                        for index, horse in enumerate(horses)]
-        self.standings = game.standings(season)
+        winner, second = (next(run for run in result.runs if run.position == place) for place in (1, 2))
+        notes = [f"{winner.horse.name} wins by {max(second.lengths, 0.1):.1f} lengths."]
+        notes += [f"Stewards: {horse.name} goes from +{old} lb to +{new} lb."
+                  for horse, old, new in result.weight_changes]
+        self.race = {"season": result.season, "number": result.number, **asdict(result.conditions)}
+        self.runners = [{**horse_view(run.horse), "style": run.horse.style, "weight": run.weight,
+                         "position": run.position, "time": run.time, "lengths": round(run.lengths, 1)}
+                        for run in result.runs]
+        self.standings = standings_view(result.standings)
         self.season_over = None
-        if season["race"] >= game.season_length:
-            champion = self.standings[0]["name"]
-            self.season_over = {"season": season["season"], "champion": champion}
-            notes.append(f"Season {season['season']} is over. {champion} is the champion!")
+        if result.champion:
+            self.season_over = {"season": result.season, "champion": result.champion.name}
+            notes.append(f"Season {result.season} is over. {result.champion.name} is the champion!")
             session.unlock("Racing_Season")
-            season = new_season(season["season"] + 1, horses, game.draw_conditions(session), champion)
-        else:
-            conditions = game.draw_conditions(session)
-            season["conditions"] = {"distance": conditions.distance, "going": conditions.going}
-        session.db.save_table_state(session.character.id, game.table.key, season)
+        game.save(session, following)
         self.finish(settlements, notes)
 
     def table_view(self) -> dict[str, Any]:
@@ -82,6 +76,7 @@ class RaceRound(Round):
 class HorseRacingGame(Game):
     game_key = "racing"
     display_name = "Horse Racing"
+    setting_names = ("season_length", "margin", "points", "model", "handicap")
 
     def __init__(self, table: TableConfig, horses_path: str | Path = HORSES_PATH):
         super().__init__(table)
@@ -89,63 +84,49 @@ class HorseRacingGame(Game):
             self.horses = [Horse(**item) for item in json.load(f)]
         if len(self.horses) < 4 or len({horse.key for horse in self.horses}) != len(self.horses):
             raise ValueError("horses.json needs at least four horses with unique keys")
-        self.model = Model(**self.setting("model", {}))
-        self.handicap = HandicapRules(**self.setting("handicap", {}))
-        self.season_length = int(self.setting("season_length", 40))
-        self.margin = float(self.setting("margin", 0.15))
-        self.points = tuple(self.setting("points", (10, 5, 3, 1)))
+        check_keys("running style in horses.json", {horse.style for horse in self.horses}, rules.STYLES, complete=False)
+        settings = table.settings
+        for name, kind in (("model", Model), ("handicap", HandicapRules)):
+            check_keys(f"{name} setting", settings[name], [field.name for field in fields(kind)])
+        self.season_rules = SeasonRules(self.horses, int(settings["season_length"]), tuple(settings["points"]),
+                                        Model(**settings["model"]), HandicapRules(**settings["handicap"]))
+        self.margin = float(settings["margin"])
 
     # ------------------------------------------------------------------ season
-    def draw_conditions(self, session: Session) -> Conditions:
-        return Conditions(session.rng.choice(list(rules.DISTANCES)), session.rng.choice(list(rules.GOING)))
-
-    def season(self, session: Session) -> dict[str, Any]:
+    def season(self, session: Session) -> Season:
         """The character's saved season, started fresh if there is none or the stable has changed."""
-        season = session.db.load_table_state(session.character.id, self.table.key)
-        if season is None or set(season["horses"]) != {horse.key for horse in self.horses}:
-            season = new_season(1, self.horses, self.draw_conditions(session), None)
-            session.db.save_table_state(session.character.id, self.table.key, season)
+        season = Season.restore(self.season_rules, session.db.load_table_state(session.character.id, self.table.key))
+        if season is None:
+            season = Season.start(self.season_rules, session.rng)
+            self.save(session, season)
         return season
 
-    def record_result(self, season: dict[str, Any], position: Mapping[str, int]) -> list[tuple[str, int, int]]:
-        """Add a race to the season's records and let the stewards re-handicap. Returns the weight changes."""
-        changes = []
-        for horse in self.horses:
-            record, place = season["horses"][horse.key], position[horse.key]
-            record["starts"] += 1
-            if place <= 3:
-                record[("firsts", "seconds", "thirds")[place - 1]] += 1
-            if place <= len(self.points):
-                record["points"] += self.points[place - 1]
-            record["recent"] = [*record["recent"], place][-FORM_LENGTH:]
-            weight = rules.review_weight(record["weight"], record["recent"], self.handicap)
-            if weight != record["weight"]:
-                changes.append((horse.name, record["weight"], weight))
-                record["weight"] = weight
-        season["race"] += 1
-        return changes
+    def save(self, session: Session, season: Season) -> None:
+        session.db.save_table_state(session.character.id, self.table.key, season.saved())
 
-    def standings(self, season: dict[str, Any]) -> list[dict[str, Any]]:
-        rows = [{"key": horse.key, "name": horse.name, "silks": horse.silks, **season["horses"][horse.key]}
-                for horse in self.horses]
-        rows.sort(key=lambda row: (-row["points"], -row["firsts"], -row["seconds"], row["name"]))
-        return rows
-
-    def odds(self, season: dict[str, Any]) -> list[dict[str, float | None]]:
+    def odds(self, season: Season) -> list[dict[str, float | None]]:
         """The price on offer for each horse and bet in the season's next race."""
-        conditions = Conditions(**season["conditions"])
-        strengths = [rules.strength(horse, conditions, season["horses"][horse.key]["weight"], self.model)
-                     for horse in self.horses]
-        return [{kind: rules.offered_odds(chance, self.margin) for kind, chance in chances.items()}
-                for chances in rules.finish_probabilities(strengths, self.model.spread)]
+        chances = rules.finish_probabilities(season.strengths(), self.season_rules.model.spread)
+        return [{kind: rules.offered_odds(chance, self.margin) for kind, chance in runner.items()}
+                for runner in chances]
+
+    def prices(self, season: Season) -> dict[str, Price]:
+        """The spots on the board for the season's next race, by key."""
+        spots = {}
+        for horse, offered in zip(self.horses, self.odds(season)):
+            for kind, odds in offered.items():
+                key = f"{horse.key}:{kind}"
+                spots[key] = Price(key, f"{BET_NAMES[kind]} ({horse.name})", odds, self.table.min_bet,
+                                   placed=odds is not None, horse=horse, kind=kind)
+        return spots
 
     # ------------------------------------------------------------------ info
     def rules_pages(self) -> list[list[str]]:
-        hc = self.handicap
+        season, hc = self.season_rules, self.season_rules.handicap
         places = ("1st", "2nd", "3rd", "4th", "5th", "6th", "7th", "8th")
-        points = ", ".join(f"{value} for {place}" for value, place in zip(self.points, places))
+        points = ", ".join(f"{value} for {place}" for value, place in zip(season.points, places))
         return [
-            [f"{len(self.horses)} horses race a {self.season_length}-race season for the racing championship.",
+            [f"{len(self.horses)} horses race a {season.length}-race season for the racing championship.",
              "Before each race, bet on as many horses as you like, in as many ways as you like:",
              "Win: your horse finishes first.",
              "Place: your horse finishes first or second.",
@@ -157,12 +138,12 @@ class HorseRacingGame(Game):
              "but not always, and the odds are worked out from exactly that mix.",
              "Running style only changes how the race unfolds: front-runners lead early, closers finish fast."],
             [f"Points: {points}.",
-             f"The points leader after race {self.season_length} is champion, and a new season begins.",
+             f"The points leader after race {season.length} is champion, and a new season begins.",
              f"Handicapping: after every race the stewards look at each horse's last {hc.window} runs. A horse "
              f"that wins with {hc.hot_wins} or more wins in that span is winning too much and carries "
              f"{hc.penalty_lb} lb more, up to {hc.max_lb} lb. A weighted horse sheds {hc.relief_lb} lb each time "
              "it finishes outside the first three.",
-             f"Every pound costs {self.model.weight_cost:g} rating points, so champions get reeled in."],
+             f"Every pound costs {season.model.weight_cost:g} rating points, so champions get reeled in."],
         ]
 
     def paytable(self) -> list[dict[str, Any]]:
@@ -172,33 +153,30 @@ class HorseRacingGame(Game):
                                      ["Shortest price", format_ratio(rules.ODDS_LADDER[0])]])]
 
     def layout(self) -> dict[str, Any]:
-        return {"season_length": self.season_length}
+        return {"season_length": self.season_rules.length,
+                "bets": [{"key": kind, "name": name} for kind, name in BET_NAMES.items()]}
 
     def betting_view(self, session: Session) -> dict[str, Any]:
         season = self.season(session)
+        prices = self.prices(season).values()
         runners = []
-        for horse, prices in zip(self.horses, self.odds(season)):
-            record = season["horses"][horse.key]
-            runners.append({"key": horse.key, "name": horse.name, "silks": horse.silks, "style": horse.style,
-                            "weight": record["weight"], "recent": record["recent"],
-                            "odds": {kind: price and format_ratio(price) for kind, price in prices.items()}})
-        return {"season": season["season"], "race": season["race"] + 1, "champion": season["champion"],
-                "conditions": season["conditions"], "runners": runners, "standings": self.standings(season)}
+        for horse in self.horses:
+            record = season.record(horse)
+            runners.append({**horse_view(horse), "style": horse.style, "weight": record.weight,
+                            "recent": list(record.recent),
+                            "spots": {price.kind: price.view() for price in prices if price.horse is horse}})
+        return {"season": season.number, "race": season.race + 1, "champion": season.champion,
+                "conditions": asdict(season.conditions), "runners": runners,
+                "standings": standings_view(season.standings())}
 
     # ------------------------------------------------------------------ round
     def start(self, session: Session, data: Mapping[str, Any]) -> RaceRound:
         season = self.season(session)
-        prices = dict(zip((horse.key for horse in self.horses), self.odds(season)))
-        names = {horse.key: horse.name for horse in self.horses}
-
-        def spot(item: Mapping[str, Any]) -> tuple[tuple[str, str], str, str]:
-            key, kind = item.get("horse"), item.get("kind")
-            if not isinstance(key, str) or not isinstance(kind, str) or key not in names or kind not in BET_NAMES:
-                raise BetError("That bet isn't on the board.")
-            if prices[key][kind] is None:
-                raise BetError(f"There is no {BET_NAMES[kind]} price on {names[key]} for this race.")
-            return (key, kind), BET_NAMES[kind], names[key]
-
-        slip = gather_slip(data.get("bets"), spot, self.table.min_bet, self.table.max_bet)
-        return RaceRound(self, session, [(key, kind, bet, prices[key][kind]) for (key, kind), bet in slip.items()],
+        prices = self.prices(season)
+        for key in data:
+            price = prices.get(key)
+            if price and not price.placed:
+                raise BetError(f"There is no {BET_NAMES[price.kind]} price on {price.horse.name} for this race.")
+        stakes = self.read_stakes(data, prices)
+        return RaceRound(self, session, [(prices[key], prices[key].bet(amount)) for key, amount in stakes.items()],
                          season)

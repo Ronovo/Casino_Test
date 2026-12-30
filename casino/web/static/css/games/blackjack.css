@@ -88,3 +88,24 @@
 @media (prefers-reduced-motion: reduce) {
   .bj .hands .seat.active::before { animation: none; }
 }
+
+/* ---------------------------------------------------------------- lobby tile */
+.tile.game-blackjack { --felt-tile: #1a6a44; }
+.emblem.blackjack, .emblem.blackjack::before, .emblem.blackjack::after {
+  width: 30px;
+  height: 42px;
+  border-radius: 4px;
+  background: linear-gradient(#fff, #efece4);
+  border: 1px solid #c9c4b6;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, .4);
+  transform-origin: 50% 115%;
+}
+.emblem.blackjack { margin: 2px 0 0 9px; transform: rotate(-20deg); }
+.emblem.blackjack::before, .emblem.blackjack::after {
+  inset: -1px;
+  display: grid;
+  place-items: center;
+  font: 700 18px var(--font-display);
+}
+.emblem.blackjack::before { transform: rotate(20deg); content: 'A'; color: #1b1b1f; }
+.emblem.blackjack::after { transform: rotate(40deg); content: '♥'; color: #c5202b; font-size: 20px; }

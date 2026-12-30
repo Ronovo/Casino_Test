@@ -1,14 +1,7 @@
 import { ApiError, api } from './api.js';
 import { add, clear, credits, h, limits, netClass, signedCredits } from './dom.js';
+import { GAMES, leaveTable, tableScreen } from './table.js';
 import { chipEl, tabsEl } from './ui.js';
-import * as baccarat from './games/baccarat.js';
-import * as blackjack from './games/blackjack.js';
-import * as gtn from './games/gtn.js';
-import * as poker from './games/poker.js';
-import * as racing from './games/racing.js';
-import * as roulette from './games/roulette.js';
-
-const GAMES = { blackjack, poker, baccarat, gtn, roulette, racing };
 
 const screen = document.getElementById('screen');
 const topbar = document.getElementById('topbar');
@@ -32,21 +25,24 @@ function fail(error) {
     route();
   }
   toast(error instanceof ApiError ? error.message : 'Something went wrong.', 'error');
-  if (!(error instanceof ApiError)) console.error(error);
+  if (!(error instanceof ApiError)) {
+    console.error(error);
+  }
 }
 
-/* Take the player snapshot, unlocks and notices that come back with every floor reply.
+/* Take the player snapshot, unlocks and notices that come back with every reply to a seated player.
    `delay` holds back anything that would give away a result before its animation has finished. */
 function absorb(body, delay = 0) {
-  if (!body.player) return;
   state.player = body.player;
   setTimeout(() => {
     drawTopbar();
-    for (const unlocked of body.achievements || []) {
+    for (const unlocked of body.achievements) {
       toast(unlocked.description, 'achievement-toast', unlocked.display_name);
     }
   }, delay);
-  for (const notice of body.notices || []) toast(notice);
+  for (const notice of body.notices) {
+    toast(notice);
+  }
 }
 
 function showModal(...children) {
@@ -61,21 +57,28 @@ function closeModal() {
 }
 
 modal.addEventListener('click', (event) => {
-  if (event.target === modal) closeModal();
+  if (event.target === modal) {
+    closeModal();
+  }
 });
 
 // ------------------------------------------------------------------ navigation
 function go(hash) {
-  if (location.hash === hash) route();
-  else location.hash = hash;
+  if (location.hash === hash) {
+    route();
+  } else {
+    location.hash = hash;
+  }
 }
 
 function drawTopbar() {
   const { session, player } = state;
   topbar.hidden = !session.user;
-  if (!session.user) return;
+  if (!session.user) {
+    return;
+  }
   add(clear(topbar), h('span', { class: 'brand', onclick: () => go('#/lobby') }, `♠ ${session.app}`));
-  const seated = session.character != null && player;
+  const seated = session.character !== null && player;
   if (seated) {
     add(topbar, [
       h('span', { class: 'who' }, `${player.name} · ${player.difficulty}`),
@@ -113,28 +116,40 @@ async function logout() {
   }
 }
 
-const SCREENS = { lobby: lobbyScreen, table: tableScreen, profile: profileScreen, cashier: cashierScreen };
+function openTable(key, mine) {
+  return tableScreen(key, {
+    screen,
+    chipValues: state.session.chip_values,
+    current: () => mine === visit,
+    leave: () => go('#/lobby'),
+    toast,
+    absorb,
+    fail,
+    showModal,
+  });
+}
 
-// Set by the table screen: tells the server the player got up, however they left the table.
-let leaveTable = null;
+const SCREENS = { lobby: lobbyScreen, table: openTable, profile: profileScreen, cashier: cashierScreen };
 
 async function route() {
-  if (leaveTable) {
-    const leaving = leaveTable;
-    leaveTable = null;
-    leaving();
-  }
+  leaveTable();
   visit += 1;
   closeModal();
   drawTopbar();
-  if (!state.session.user) return state.session.portfolio_pending ? accountLinkScreen() : authScreen();
-  if (state.session.character == null) return charactersScreen();
+  if (!state.session.user) {
+    return state.session.portfolio_pending ? accountLinkScreen() : authScreen();
+  }
+  if (state.session.character === null) {
+    return charactersScreen();
+  }
   const [name, argument] = location.hash.replace(/^#\/?/, '').split('/');
   try {
     await (SCREENS[name] || lobbyScreen)(decodeURIComponent(argument || ''), visit);
   } catch (error) {
     fail(error);
-    if (error instanceof ApiError && error.status === 404) go('#/lobby');
+    if (error instanceof ApiError && error.status === 404) {
+      go('#/lobby');
+    }
   }
 }
 
@@ -153,7 +168,9 @@ function securityFields() {
 }
 
 let ssoError = new URLSearchParams(location.search).get('sso_error') || '';
-if (ssoError) history.replaceState(null, '', location.pathname + location.hash);
+if (ssoError) {
+  history.replaceState(null, '', location.pathname + location.hash);
+}
 
 function authScreen(mode = 'login', notice = '') {
   const username = h('input', { autocomplete: 'username', maxLength: 20 });
@@ -212,7 +229,9 @@ function portfolioButton() {
     class: 'primary full portfolio', type: 'button', onclick: () => { location.href = '/sso/login'; },
   }, 'Log in with portfolio account');
   portfolioName().then((name) => {
-    if (name) button.textContent = `Log in as ${name}`;
+    if (name) {
+      button.textContent = `Log in as ${name}`;
+    }
   });
   return button;
 }
@@ -294,7 +313,7 @@ function resetScreen() {
 
 function charactersScreen() {
   const { session } = state;
-  const name = h('input', { maxLength: 30, placeholder: 'Who is going to be betting?' });
+  const name = h('input', { maxLength: session.max_character_name, placeholder: 'Who is going to be betting?' });
   const difficulty = h('select', null, session.difficulties.map((d) => h('option', { value: d.key }, d.label)));
   difficulty.value = 'Medium';
   const error = h('div', { class: 'error-text' });
@@ -330,7 +349,9 @@ function charactersScreen() {
 // ------------------------------------------------------------------ lobby
 async function lobbyScreen(_, mine) {
   const body = await api.get('lobby');
-  if (mine !== visit) return;
+  if (mine !== visit) {
+    return;
+  }
   absorb(body);
   const { player } = body;
   const tiles = body.tables.map((table) => {
@@ -367,7 +388,9 @@ async function startOver() {
 // ------------------------------------------------------------------ profile
 async function profileScreen(_, mine) {
   const body = await api.get('profile');
-  if (mine !== visit) return;
+  if (mine !== visit) {
+    return;
+  }
   absorb(body);
   const { player } = body;
   const stats = body.stats.length
@@ -405,38 +428,44 @@ async function profileScreen(_, mine) {
 // ------------------------------------------------------------------ cashier
 async function cashierScreen(_, mine) {
   const body = await api.get('cashier');
-  if (mine !== visit) return;
+  if (mine !== visit) {
+    return;
+  }
   absorb(body);
-  drawCashier();
+  drawCashier(body.options);
 }
 
-function drawCashier() {
+/* `options` is what the server says the rack can be exchanged for: each color it can break, with how many chips
+   and into which colors, and each color it can be colored up into, with how many. */
+function drawCashier(options) {
   const { chips } = state.player;
   const values = state.session.chip_values;
   const colors = Object.keys(values);
-  const smallerTotal = (color) => colors.filter((c) => values[c] < values[color])
-    .reduce((sum, c) => sum + chips[c] * values[c], 0);
   const exchange = async (data) => {
     try {
-      absorb(await api.post('cashier', data));
-      drawCashier();
+      const body = await api.post('cashier', data);
+      absorb(body);
+      drawCashier(body.options);
     } catch (error) {
       fail(error);
     }
   };
 
-  const breakable = colors.filter((color) => values[color] > values[colors[0]] && chips[color] > 0);
-  const breakColor = h('select', null, breakable.map((c) => h('option', { value: c }, `${c} (${values[c]}) ×${chips[c]}`)));
+  const breakable = options.break;
+  const breakColor = h('select', null, breakable.map((option) =>
+    h('option', { value: option.color }, `${option.color} (${values[option.color]}) ×${option.count}`)));
   const breakInto = h('select');
-  const fillInto = () => add(clear(breakInto), colors.filter((c) => values[c] < values[breakColor.value])
-    .map((c) => h('option', { value: c }, `${c} (${values[c]})`)));
+  const fillInto = () => add(clear(breakInto), breakable.find((option) => option.color === breakColor.value).into
+    .map((color) => h('option', { value: color }, `${color} (${values[color]})`)));
   breakColor.addEventListener('change', fillInto);
-  if (breakable.length) fillInto();
+  if (breakable.length) {
+    fillInto();
+  }
   const breakCount = h('input', { type: 'number', min: 1, value: 1 });
 
-  const upTargets = colors.filter((color) => smallerTotal(color) >= values[color]);
-  const upInto = h('select', null, upTargets.map((c) => h('option', { value: c },
-    `${c} (${values[c]}), up to ${Math.floor(smallerTotal(c) / values[c])}`)));
+  const upTargets = options.color_up;
+  const upInto = h('select', null, upTargets.map((option) => h('option', { value: option.into },
+    `${option.into} (${values[option.into]}), up to ${option.count}`)));
   const upCount = h('input', { type: 'number', min: 1, value: 1 });
 
   add(clear(screen),
@@ -471,93 +500,6 @@ function drawCashier() {
           h('div', { class: 'field' }, h('label', null, 'How many'), upCount),
           h('button', { class: 'primary', type: 'submit' }, 'Color up'),
         ] : h('p', { class: 'muted' }, 'You don\'t have enough small chips to color up.'))));
-}
-
-// ------------------------------------------------------------------ tables
-function showRules(table) {
-  showModal(
-    h('h2', null, table.title),
-    h('p', { class: 'muted' }, `Table limits ${limits(table)}`),
-    table.rules.map((page) => h('div', { class: 'rules-page' }, page.map((line) => h('p', null, line)))),
-    h('h3', { style: { marginTop: '18px' } }, 'Payouts'),
-    h('div', { class: 'paytable' }, table.paytable.map((section) => h('div', null,
-      section.title && h('strong', null, section.title),
-      section.rows.map((row) => h('div', { class: 'pay-row' }, h('span', null, row[0]), h('span', null, row[1])))))));
-}
-
-async function tableScreen(key, mine) {
-  const body = await api.get(`tables/${encodeURIComponent(key)}`);
-  if (mine !== visit) return;
-  absorb(body);
-  const game = GAMES[body.table.game];
-  const mount = h('div', { class: 'stage' });
-  const smallest = Object.values(state.session.chip_values).find((value) => value >= body.table.min_bet) || 1;
-
-  const ctx = {
-    table: body.table,
-    betting: body.betting,
-    round: body.round,
-    player: state.player,
-    chipValues: state.session.chip_values,
-    // UI state that outlives a render: stakes being built, the selected chip, cards already on the felt,
-    // and whether the round's one-off animation (a spin, a race) has already played.
-    local: { stakes: {}, chip: smallest, cards: {}, shown: false, lastBets: null },
-    busy: false,
-    toast,
-    rerender() {
-      ctx.player = state.player;
-      return game.render(ctx, clear(mount)) || 0;
-    },
-    start: (bets) => send('start', { bets }, () => {
-      ctx.local.lastBets = bets;
-      ctx.local.cards = {};
-      ctx.local.shown = false;
-    }),
-    act: (action) => send('act', { action }),
-    repeat: () => ctx.start(ctx.local.lastBets),
-    newRound() {
-      ctx.round = null;
-      ctx.local.cards = {};
-      ctx.local.shown = false;
-      ctx.rerender();
-    },
-  };
-
-  async function send(verb, data, before) {
-    if (ctx.busy) return;
-    ctx.busy = true;
-    try {
-      const reply = await api.post(`tables/${encodeURIComponent(key)}/${verb}`, data);
-      if (mine !== visit) return;
-      if (before) before();
-      ctx.round = reply.round;
-      ctx.betting = reply.betting;
-      state.player = reply.player;
-      ctx.busy = false;
-      absorb(reply, ctx.rerender());
-    } catch (error) {
-      fail(error);
-    } finally {
-      ctx.busy = false;
-    }
-  }
-
-  leaveTable = () => {
-    if (!ctx.round || ctx.round.finished) {
-      api.post(`tables/${encodeURIComponent(key)}/leave`).then((reply) => absorb(reply), fail);
-    }
-  };
-  const leave = () => go('#/lobby');
-
-  add(clear(screen),
-    h('div', { class: 'table-head' },
-      h('button', { onclick: leave }, '← Tables'),
-      h('h2', null, body.table.title),
-      h('span', { class: 'muted' }, `Limits ${limits(body.table)}`),
-      h('span', { class: 'spacer' }),
-      h('button', { onclick: () => showRules(body.table) }, 'Rules & payouts')),
-    mount);
-  ctx.rerender();
 }
 
 // ------------------------------------------------------------------ boot

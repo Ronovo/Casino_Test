@@ -295,11 +295,11 @@ class Database:
                 conn.execute("DELETE FROM OpenStakes WHERE character_id = ? AND table_key = ?",
                              (character_id, table_key))
 
-    def take_open_stakes(self, character_id: int, table_key: str | None = None) -> int:
-        """Remove and return the total of a character's recorded open stakes, at every table or just one."""
+    def take_open_stakes(self, character_id: int) -> int:
+        """Remove and return the total of a character's recorded open stakes."""
         with self.connect() as conn:
-            rows = conn.execute("""DELETE FROM OpenStakes WHERE character_id = ? AND (? IS NULL OR table_key = ?)
-                                   RETURNING amount""", (character_id, table_key, table_key)).fetchall()
+            rows = conn.execute("DELETE FROM OpenStakes WHERE character_id = ? RETURNING amount",
+                                (character_id,)).fetchall()
         return sum(row[0] for row in rows)
 
     # ------------------------------------------------------------------ saved table state

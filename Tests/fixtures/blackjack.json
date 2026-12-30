@@ -1,0 +1,521 @@
+{
+  "seat": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "blackjack",
+      "game": "blackjack",
+      "title": "Blackjack",
+      "description": "Vegas rules: six decks, the dealer hits soft 17, and blackjack pays 3:2.",
+      "min_bet": 1,
+      "max_bet": 10000,
+      "min_buy_in": 1,
+      "rules": [
+        [
+          "The classic duel against the house: get closer to 21 than the dealer without going over.",
+          "Number cards count their number, J/Q/K count 10, and an Ace counts 1 or 11, whichever helps.",
+          "The dealer draws to 17 and hits a soft 17.",
+          "The shoe holds 6 deck(s) and is reshuffled every round, so card counting won't help."
+        ],
+        [
+          "After you bet, you and the dealer get two cards each. One dealer card stays face down.",
+          "Hit: take another card.",
+          "Stand: keep your total.",
+          "Double: double your bet and take exactly one more card.",
+          "Split: turn a pair, or any two ten-value cards, into two hands with a bet each. Split again up to 4 hands; split Aces get one card each.",
+          "Surrender: give up on your first two cards and get half your bet back.",
+          "Insurance (dealer shows an Ace): a side bet of half your bet that pays 2:1 if the dealer has blackjack. With a natural of your own it is offered as even money.",
+          "A two-card 21 is a natural. If you or the dealer has one, the round ends immediately."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": null,
+          "rows": [
+            [
+              "Win",
+              "1:1"
+            ],
+            [
+              "Natural (two-card 21, rounded down)",
+              "3:2"
+            ],
+            [
+              "Insurance",
+              "2:1"
+            ],
+            [
+              "Push",
+              "bet returned"
+            ],
+            [
+              "Surrender",
+              "half your bet returned"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "spots": [
+          {
+            "key": "bet",
+            "name": "Bet",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          }
+        ],
+        "felt": [
+          "Blackjack pays 3 to 2",
+          "Dealer must hit soft 17 · Insurance pays 2 to 1"
+        ]
+      }
+    },
+    "betting": {},
+    "round": null
+  },
+  "playing": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 990,
+      "chips": {
+        "White": 25,
+        "Red": 8,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": false,
+      "actions": [
+        {
+          "id": "hit",
+          "label": "Hit"
+        },
+        {
+          "id": "stand",
+          "label": "Stand"
+        },
+        {
+          "id": "double",
+          "label": "Double (+10 cr)"
+        },
+        {
+          "id": "surrender",
+          "label": "Surrender"
+        }
+      ],
+      "dealer": {
+        "cards": [
+          {
+            "rank": "9",
+            "suit": "C"
+          },
+          null
+        ],
+        "label": "Showing 9",
+        "state": ""
+      },
+      "hands": [
+        {
+          "name": "Hand",
+          "cards": [
+            {
+              "rank": "10",
+              "suit": "S"
+            },
+            {
+              "rank": "9",
+              "suit": "H"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": true,
+          "label": "19",
+          "state": ""
+        }
+      ],
+      "insurance": 0
+    },
+    "betting": {}
+  },
+  "finished": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1010,
+      "chips": {
+        "White": 25,
+        "Red": 12,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "Baby's First Win",
+        "description": "Win a game of Blackjack"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "dealer": {
+        "cards": [
+          {
+            "rank": "9",
+            "suit": "C"
+          },
+          {
+            "rank": "8",
+            "suit": "D"
+          }
+        ],
+        "label": "17",
+        "state": ""
+      },
+      "hands": [
+        {
+          "name": "Hand",
+          "cards": [
+            {
+              "rank": "10",
+              "suit": "S"
+            },
+            {
+              "rank": "9",
+              "suit": "H"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": false,
+          "label": "19",
+          "state": ""
+        }
+      ],
+      "insurance": 0,
+      "result": {
+        "net": 10,
+        "notes": [
+          "Dealer reveals 8♦: 17.",
+          "Dealer stands on 17."
+        ],
+        "settlements": [
+          {
+            "label": "Hand",
+            "amount": 10,
+            "result": "win",
+            "ratio": "1:1",
+            "returned": 20,
+            "net": 10
+          }
+        ]
+      }
+    },
+    "betting": {}
+  },
+  "insured": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 995,
+      "chips": {
+        "White": 25,
+        "Red": 9,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": false,
+      "actions": [
+        {
+          "id": "hit",
+          "label": "Hit"
+        },
+        {
+          "id": "stand",
+          "label": "Stand"
+        },
+        {
+          "id": "double",
+          "label": "Double (+10 cr)"
+        },
+        {
+          "id": "surrender",
+          "label": "Surrender"
+        }
+      ],
+      "dealer": {
+        "cards": [
+          {
+            "rank": "A",
+            "suit": "C"
+          },
+          null
+        ],
+        "label": "Showing 11",
+        "state": ""
+      },
+      "hands": [
+        {
+          "name": "Hand",
+          "cards": [
+            {
+              "rank": "10",
+              "suit": "S"
+            },
+            {
+              "rank": "6",
+              "suit": "H"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": true,
+          "label": "16",
+          "state": ""
+        }
+      ],
+      "insurance": 5
+    },
+    "betting": {}
+  },
+  "split": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 975,
+      "chips": {
+        "White": 25,
+        "Red": 5,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": false,
+      "actions": [
+        {
+          "id": "hit",
+          "label": "Hit"
+        },
+        {
+          "id": "stand",
+          "label": "Stand"
+        },
+        {
+          "id": "double",
+          "label": "Double (+10 cr)"
+        }
+      ],
+      "dealer": {
+        "cards": [
+          {
+            "rank": "9",
+            "suit": "C"
+          },
+          null
+        ],
+        "label": "Showing 9",
+        "state": ""
+      },
+      "hands": [
+        {
+          "name": "Hand 1",
+          "cards": [
+            {
+              "rank": "8",
+              "suit": "S"
+            },
+            {
+              "rank": "3",
+              "suit": "D"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": true,
+          "label": "11",
+          "state": ""
+        },
+        {
+          "name": "Hand 2",
+          "cards": [
+            {
+              "rank": "8",
+              "suit": "H"
+            },
+            {
+              "rank": "10",
+              "suit": "H"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": false,
+          "label": "18",
+          "state": ""
+        }
+      ],
+      "insurance": 0
+    },
+    "betting": {}
+  },
+  "split_finished": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1025,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 6,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "Double or Nothing",
+        "description": "Win a hand you doubled down on"
+      },
+      {
+        "display_name": "Splitsville",
+        "description": "Split a pair"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "dealer": {
+        "cards": [
+          {
+            "rank": "9",
+            "suit": "C"
+          },
+          {
+            "rank": "7",
+            "suit": "D"
+          },
+          {
+            "rank": "K",
+            "suit": "D"
+          }
+        ],
+        "label": "26 BUST",
+        "state": "bust"
+      },
+      "hands": [
+        {
+          "name": "Hand 1",
+          "cards": [
+            {
+              "rank": "8",
+              "suit": "S"
+            },
+            {
+              "rank": "3",
+              "suit": "D"
+            },
+            {
+              "rank": "10",
+              "suit": "C"
+            }
+          ],
+          "bet": 20,
+          "status": "Doubled",
+          "active": false,
+          "label": "21",
+          "state": ""
+        },
+        {
+          "name": "Hand 2",
+          "cards": [
+            {
+              "rank": "8",
+              "suit": "H"
+            },
+            {
+              "rank": "10",
+              "suit": "H"
+            }
+          ],
+          "bet": 10,
+          "status": "",
+          "active": false,
+          "label": "18",
+          "state": ""
+        }
+      ],
+      "insurance": 0,
+      "result": {
+        "net": 30,
+        "notes": [
+          "Dealer reveals 7♦: 16.",
+          "Dealer draws K♦: 26 BUST.",
+          "Dealer busts!"
+        ],
+        "settlements": [
+          {
+            "label": "Hand 1",
+            "amount": 20,
+            "result": "win",
+            "ratio": "1:1",
+            "returned": 40,
+            "net": 20
+          },
+          {
+            "label": "Hand 2",
+            "amount": 10,
+            "result": "win",
+            "ratio": "1:1",
+            "returned": 20,
+            "net": 10
+          }
+        ]
+      }
+    },
+    "betting": {}
+  }
+}

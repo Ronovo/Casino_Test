@@ -5,9 +5,9 @@ import json
 from abc import ABC, abstractmethod
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Any, ClassVar, Iterable, Mapping
+from typing import Any, ClassVar, Collection, Iterable, Mapping
 
-from casino.engine.bets import BetError, Settlement, format_ratio
+from casino.engine.bets import BetError, Settlement, Spot, format_ratio, read_stakes
 from casino.engine.session import Session
 
 
@@ -37,6 +37,16 @@ class TableConfig:
             return cls.from_dict(json.load(f))
 
 
+def check_keys(what: str, given: Collection[str], known: Collection[str], complete: bool = True) -> None:
+    """Stop on a table file that gives a key its game doesn't know or, when the game needs every one, leaves one
+    out. A game reads its table with no defaults, so the file is the only place a rule is set."""
+    unknown, missing = sorted(set(given) - set(known)), sorted(set(known) - set(given))
+    if unknown:
+        raise ValueError(f"unknown {what} '{unknown[0]}'")
+    if complete and missing:
+        raise ValueError(f"missing {what} '{missing[0]}'")
+
+
 def pay_rows(rows: Iterable[tuple[str, float]]) -> list[list[str]]:
     return [[label, format_ratio(ratio)] for label, ratio in rows]
 
@@ -46,7 +56,8 @@ def pay_section(title: str | None, rows: Iterable[Iterable[str]]) -> dict[str, A
 
 
 class Round(ABC):
-    """One round at a table, from the stakes going down to the last bet being settled."""
+    """One round at a table, from the stakes going down to the last bet being settled. A bet or move it refuses
+    with BetError leaves the round and the rack exactly as they were: check first, then change."""
 
     def __init__(self, game: "Game", session: Session, stake: int):
         self.game = game
@@ -98,8 +109,9 @@ class Round(ABC):
         return sum(s.net for s in self.settlements)
 
     def finish(self, settlements: Iterable[Settlement], notes: Iterable[str] = ()) -> None:
-        self.settlements = list(settlements)
-        self.notes = list(notes)
+        """End the round with its last settlements and notes, after any it made on the way."""
+        self.settlements += settlements
+        self.notes += notes
         self.finished = True
         self.session.finish_round(self.game.game_key, self.net)
 
@@ -114,8 +126,15 @@ class Round(ABC):
 class Game(ABC):
     game_key: ClassVar[str]
     display_name: ClassVar[str]
+    # What a table of this game gives under "settings" and "paytable" in its file: every one of these, no others.
+    setting_names: ClassVar[tuple[str, ...]] = ()
+    payout_names: ClassVar[tuple[str, ...]] = ()
+    # The spots on the felt, by key. Empty for a game whose spots change from round to round.
+    spots: Mapping[str, Spot] = {}
 
     def __init__(self, table: TableConfig):
+        check_keys("setting", table.settings, self.setting_names)
+        check_keys("payout", table.paytable, self.payout_names)
         self.table = table
 
     @property
@@ -125,9 +144,6 @@ class Game(ABC):
     @property
     def min_buy_in(self) -> int:
         return self.table.min_bet
-
-    def setting(self, name: str, default: Any = None) -> Any:
-        return self.table.settings.get(name, default)
 
     @abstractmethod
     def rules_pages(self) -> list[list[str]]:
@@ -142,8 +158,13 @@ class Game(ABC):
         """Validate the bets in `data`, take the stakes and begin a round. Raises BetError on a bad bet."""
 
     def layout(self) -> dict[str, Any]:
-        """Fixed details a client needs to draw this table's betting area."""
-        return {}
+        """Fixed details a client needs to draw this table's betting area: its spots, and the lines printed on its
+        felt."""
+        return {"spots": [spot.view() for spot in self.spots.values()]}
+
+    def read_stakes(self, data: Mapping[str, Any], spots: Mapping[str, Spot] | None = None) -> dict[str, int]:
+        """The stakes in `data`, on this table's spots or on the ones given."""
+        return read_stakes(data, self.spots if spots is None else spots, self.table.max_bet)
 
     def betting_view(self, session: Session) -> dict[str, Any]:
         """Details that change from round to round and are shown before betting."""

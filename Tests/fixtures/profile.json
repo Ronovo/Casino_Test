@@ -1,0 +1,352 @@
+{
+  "fresh": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "stats": [],
+    "categories": [
+      {
+        "category": "Baccarat",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Blackjack",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Guess The Number",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Money",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Poker",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Racing",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Roulette",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      }
+    ]
+  },
+  "played": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1005,
+      "chips": {
+        "White": 25,
+        "Red": 11,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "stats": [
+      {
+        "game": "Baccarat",
+        "wins": 0,
+        "losses": 0,
+        "pushes": 1,
+        "net_credits": 0,
+        "biggest_win": 0
+      },
+      {
+        "game": "Blackjack",
+        "wins": 1,
+        "losses": 0,
+        "pushes": 0,
+        "net_credits": 10,
+        "biggest_win": 10
+      },
+      {
+        "game": "Roulette",
+        "wins": 0,
+        "losses": 1,
+        "pushes": 0,
+        "net_credits": -5,
+        "biggest_win": 0
+      }
+    ],
+    "categories": [
+      {
+        "category": "Baccarat",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Blackjack",
+        "items": [
+          {
+            "unlocked": true,
+            "display_name": "Baby's First Win",
+            "description": "Win a game of Blackjack",
+            "date_unlocked": "2026-10-30 12:00:00"
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Guess The Number",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Money",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Poker",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Racing",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      },
+      {
+        "category": "Roulette",
+        "items": [
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          },
+          {
+            "unlocked": false
+          }
+        ]
+      }
+    ]
+  }
+}

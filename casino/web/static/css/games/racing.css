@@ -123,3 +123,15 @@ table.data.race-card th {
   .horse:not(.home) .horse-icon, .horse:not(.home) .horse-icon::after { animation: none; }
   .place-badge { transition: none; }
 }
+
+/* ---------------------------------------------------------------- lobby tile */
+.tile.game-racing { --felt-tile: #3f7a2a; }
+
+/* A drawn picture, served from the static folder because the page's CSP refuses data URIs. */
+.emblem.racing {
+  width: 56px;
+  height: 56px;
+  background: url(../../img/racing.svg) center / contain no-repeat;
+  filter: drop-shadow(0 3px 4px rgba(0, 0, 0, .6));
+}
+.emblem.racing::before, .emblem.racing::after { content: none; }

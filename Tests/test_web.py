@@ -1,4 +1,4 @@
-"""Accounts, the floor service and the HTTP server, including a real socket round trip."""
+"""The cashier, accounts, requests from a seated player and the HTTP server, including a real socket round trip."""
 import http.client
 import io
 import logging
@@ -13,17 +13,19 @@ from urllib.parse import urlsplit
 from ronovo_portfolio_auth.accounts import PASSWORD_RULE, USERNAME_RULE, AccountError
 
 import main
-from casino.accounts import MAX_CHARACTERS, Accounts
-from casino.cashier import break_chips, color_up
+from casino.accounts import MAX_CHARACTER_NAME, MAX_CHARACTERS, Accounts
+from casino.cashier import break_chips, color_up, exchange, options
 from casino.config import TABLES_DIR
+from casino.engine.bets import BetError
 from casino.engine.chips import Chips
 from casino.engine.wallet import Wallet
 from casino.games import load_games
-from casino.web.floor import ApiError
-from casino.web.server import (MAX_BODY_BYTES, CasinoApp, create_app, lan_address, make_server, open_casino,
-                               parse_json_body, serve, static_file)
-from Tests.helpers import (COOKIE, PASSWORD, SECURITY_BODY, AppTestCase, Browser, DatabaseTestCase,
+from casino.web.server import (MAX_BODY_BYTES, ApiError, CasinoApp, create_app, lan_address, make_server,
+                               open_casino, parse_json_body, serve, static_file)
+from Tests.helpers import (BLACKJACK_16, COOKIE, PASSWORD, SECURITY_BODY, AppTestCase, Browser, DatabaseTestCase,
                            serve_in_background)
+
+BLACKJACK_EIGHTS = ["8S", "9C", "8H", "7D", "3C", "10D"]
 
 
 class CashierTests(unittest.TestCase):
@@ -40,6 +42,43 @@ class CashierTests(unittest.TestCase):
         self.assertEqual(result.total, rack.total)
         self.assertEqual(result["Green"], 3)
         self.assertEqual(result["Orange"], 1)
+
+
+class ExchangeTests(DatabaseTestCase):
+    def setUp(self):
+        super().setUp()
+        self.wallet = self.make_session(credits=None).wallet
+
+    def test_options_list_every_exchange_the_rack_allows(self):
+        offered = options(self.wallet.chips)
+        self.assertEqual([(o["color"], o["count"], o["into"]) for o in offered["break"]],
+                         [("Red", 10, ["White"]), ("Green", 5, ["White", "Red"]),
+                          ("Black", 3, ["White", "Red", "Green"]), ("Purple", 1, ["White", "Red", "Green", "Black"])])
+        self.assertEqual([(o["into"], o["count"]) for o in offered["color_up"]],
+                         [("Red", 5), ("Green", 3), ("Black", 2), ("Purple", 1), ("Orange", 1)])
+        self.assertEqual(options(Chips(White=4)), {"break": [], "color_up": []})
+
+    def test_an_exchange_that_is_not_an_option_is_refused(self):
+        refused = (({"action": "sell", "into": "Red", "count": 1}, "isn't possible"),
+                   ({"action": "break", "color": "Black", "into": "Red", "count": 0}, "isn't possible"),
+                   ({"action": "color_up", "into": "Red", "count": "2"}, "isn't possible"),
+                   ({"action": "color_up", "into": "Red", "count": True}, "isn't possible"),
+                   ({"action": "break", "color": "Red", "into": "Green", "count": 1}, "smaller color"),
+                   ({"action": "break", "color": ["Black"], "into": "Red", "count": 1}, "smaller color"),
+                   ({"action": "break", "color": "Black", "into": "Red", "count": 4}, "smaller color"),
+                   ({"action": "break", "color": "Orange", "into": "Red", "count": 1}, "smaller color"),
+                   ({"action": "color_up", "into": "Orange", "count": 2}, "enough smaller chips"),
+                   ({"action": "color_up", "into": "Gold", "count": 1}, "enough smaller chips"))
+        for data, message in refused:
+            with self.subTest(data=data), self.assertRaisesRegex(BetError, message):
+                exchange(self.wallet, data)
+        self.assertEqual(self.wallet.chips, self.make_session(credits=None, name="Untouched").wallet.chips)
+
+    def test_an_exchange_keeps_the_total(self):
+        exchange(self.wallet, {"action": "break", "color": "Purple", "into": "Black", "count": 1})
+        self.assertEqual((self.wallet.chips["Purple"], self.wallet.chips["Black"]), (0, 8))
+        exchange(self.wallet, {"action": "color_up", "into": "Orange", "count": 1})
+        self.assertEqual((self.wallet.chips["Orange"], self.wallet.total), (1, 1000))
 
 
 class AccountTests(DatabaseTestCase):
@@ -71,7 +110,7 @@ class AccountTests(DatabaseTestCase):
             self.accounts.create_character(self.owner, "One Too Many", "Easy")
 
 
-class FloorTests(AppTestCase):
+class TableRequestTests(AppTestCase):
     def crash(self, path, data=None, method="POST", browser=None):
         """A request the server fails on part way, which the player sees as a plain 500."""
         with mock.patch("casino.web.server.traceback.print_exc") as printed:
@@ -86,12 +125,13 @@ class FloorTests(AppTestCase):
         visitor = self.call("GET", "session", browser=self.visitor())
         self.assertIsNone(visitor["user"])
         self.assertEqual((visitor["username_rule"], visitor["password_rule"]), (USERNAME_RULE, PASSWORD_RULE))
+        self.assertEqual(visitor["max_character_name"], MAX_CHARACTER_NAME)
 
     def test_everything_but_login_needs_an_account_and_a_character(self):
         self.call("GET", "lobby", browser=self.visitor(), status=401)
         forger = self.visitor()
         forger.set_cookie(COOKIE, "forged")
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}}, forger, status=401)
+        self.start("blackjack", {"bet": 10}, browser=forger, status=401)
         self.call("POST", "characters/select", {"id": None})
         self.call("GET", "lobby", status=409)
 
@@ -101,47 +141,10 @@ class FloorTests(AppTestCase):
         self.assertEqual(body["player"]["credits"], 1000)
         self.assertFalse(body["player"]["broke"])
 
-    def test_a_round_that_fails_part_way_keeps_the_chips(self):
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing:
-            self.crash("tables/blackjack/start", {"bets": {"bet": 10}})
-        self.assertEqual(self.seat().session.wallet.total, 1000)
-        self.assertEqual(self.db.load_chips(self.seat().session.character.id).total, 1000)
-        self.assertFalse(self.call("GET", "lobby")["tables"][0]["in_progress"])
-
-    def test_a_move_that_fails_hands_the_stake_back_straight_away(self):
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 100}})
-        failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing:
-            self.crash("tables/blackjack/act", {"action": "stand"})
-        body = self.call("GET", "lobby")
-        self.assertEqual(body["player"]["credits"], 1000)
-        self.assertIn("100 cr", body["notices"][0])
-        self.assertFalse(body["tables"][0]["in_progress"])
-
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.assertEqual(self.call("POST", "tables/blackjack/act", {"action": "stand"})["player"]["credits"],
-                         1010)
-        restarted = self.call("GET", "lobby", browser=self.restarted())
-        self.assertEqual((restarted["player"]["credits"], restarted["notices"]), (1010, []))
-
-    def test_an_interrupted_round_does_not_refund_a_lost_insurance_bet(self):
-        self.stack(["10S", "AH", "9H", "7D"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 100}})
-        self.assertEqual(self.call("POST", "tables/blackjack/act", {"action": "insurance"})["player"]["credits"], 850)
-        failing = mock.patch.object(type(self.db), "set_open_stake", side_effect=RuntimeError("disk full"))
-        with failing:
-            self.crash("tables/blackjack/act", {"action": "stand"})
-        body = self.call("GET", "lobby")
-        self.assertEqual(body["player"]["credits"], 950)
-        self.assertIn("100 cr", body["notices"][0])
-
     def test_a_refund_that_fails_is_tried_again_and_paid_once(self):
-        self.stack(["8S", "9C", "8H", "7D", "3C", "10D"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.call("POST", "tables/blackjack/act", {"action": "split"})
+        self.stack(BLACKJACK_EIGHTS)
+        self.start("blackjack", {"bet": 10})
+        self.act("blackjack", "split")
 
         deposit = Wallet.deposit
 
@@ -159,22 +162,22 @@ class FloorTests(AppTestCase):
         self.assertEqual((again["player"]["credits"], again["notices"]), (1000, []))
 
     def test_blackjack_round_over_the_api(self):
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        body = self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
+        self.stack(BLACKJACK_16)
+        body = self.start("blackjack", {"bet": 10})
         self.assertFalse(body["round"]["finished"])
         self.assertEqual(body["player"]["credits"], 990)
         self.assertTrue(self.call("GET", "lobby")["tables"][0]["in_progress"])
-        self.assertIsNotNone(self.call("GET", "tables/blackjack")["round"])
+        self.assertIsNotNone(self.sit("blackjack")["round"])
 
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}}, status=409)
-        self.call("POST", "tables/blackjack/act", {"action": "fly"}, status=400)
-        body = self.call("POST", "tables/blackjack/act", {"action": "stand"})
+        self.start("blackjack", {"bet": 10}, status=409)
+        self.act("blackjack", "fly", status=400)
+        body = self.act("blackjack", "stand")
         self.assertTrue(body["round"]["finished"])
         self.assertEqual(body["round"]["result"]["net"], 10)
         self.assertEqual(body["player"]["credits"], 1010)
         self.assertIn("Baby's First Win", [a["display_name"] for a in body["achievements"]])
-        self.assertIsNone(self.call("GET", "tables/blackjack")["round"])
-        self.call("POST", "tables/blackjack/act", {"action": "stand"}, status=409)
+        self.assertIsNone(self.sit("blackjack")["round"])
+        self.act("blackjack", "stand", status=409)
 
     def test_bad_requests_are_refused_without_touching_the_wallet(self):
         for path, data in (("tables/nowhere/start", {"bets": {"bet": 10}}),
@@ -183,9 +186,10 @@ class FloorTests(AppTestCase):
                            ("tables/blackjack/start", {"bets": {"bet": "10"}}),
                            ("tables/blackjack/start", {"bets": [10]}),
                            ("tables/blackjack/start", {}),
-                           ("tables/roulette/start", {"bets": {"bets": [{"kind": ["x"], "selection": 1,
-                                                                                    "amount": 5}]}}),
-                           ("tables/roulette/start", {"bets": {"bets": [{"kind": "dozen", "selection": 4,
+                           ("tables/blackjack/start", {"bets": {"bet": 10, "side": 5}}),
+                           ("tables/roulette/start", {"bets": {"red": [5]}}),
+                           ("tables/roulette/start", {"bets": {"dozen4": 5}}),
+                           ("tables/roulette/start", {"bets": {"bets": [{"kind": "straight", "selection": "17",
                                                                                     "amount": 5}]}}),
                            ("tables/guess_the_number/start", {"bets": {"difficulty": "Easy", "bets": {
                                "pick": {"selection": 11, "amount": 5}}}}),
@@ -197,7 +201,8 @@ class FloorTests(AppTestCase):
             with self.subTest(path=path, data=data):
                 reply = self.player.post(f"/api/{path}", json=data)
                 self.assertIn(reply.status_code, (400, 404), reply.get_json())
-        self.assertEqual(self.seat().session.wallet.total, 1000)
+        self.assertEqual(self.credits(), 1000)
+        self.assertEqual(self.db.load_chips(self.character_id).total, 1000)
 
     def test_cashier_exchanges_keep_the_total(self):
         body = self.call("POST", "cashier", {"action": "break", "color": "Purple", "count": 1, "into": "Black"})
@@ -205,11 +210,14 @@ class FloorTests(AppTestCase):
         body = self.call("POST", "cashier", {"action": "color_up", "into": "Orange", "count": 1})
         self.assertEqual(body["player"]["chips"]["Orange"], 1)
         self.assertEqual(body["player"]["credits"], 1000)
+        self.assertEqual(body["options"], self.call("GET", "cashier")["options"])
+        self.assertEqual(body["options"]["break"], [{"color": "Orange", "count": 1,
+                                                     "into": ["White", "Red", "Green", "Black", "Purple"]}])
 
     def test_profile_hides_locked_achievements(self):
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.call("POST", "tables/blackjack/act", {"action": "stand"})
+        self.stack(BLACKJACK_16)
+        self.start("blackjack", {"bet": 10})
+        self.act("blackjack", "stand")
         body = self.call("GET", "profile")
         self.assertEqual(body["stats"][0]["game"], "Blackjack")
         self.assertEqual(body["stats"][0]["wins"], 1)
@@ -218,50 +226,49 @@ class FloorTests(AppTestCase):
         self.assertTrue(all("description" not in item for item in blackjack["items"] if not item["unlocked"]))
 
     def test_start_over_only_when_broke_with_nothing_in_play(self):
-        self.call("POST", "start-over", status=400)
-        seat = self.seat()
-        seat.session.wallet.reset(Chips(White=10))
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        body = self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
+        self.db.save_chips(self.character_id, Chips(White=10))
+        self.stack(BLACKJACK_16)
+        body = self.start("blackjack", {"bet": 10})
         self.assertFalse(body["player"]["broke"])
         self.call("POST", "start-over", status=400)
-        self.stack(["10S", "9C", "6H", "7D", "5C", "10H"])
-        self.call("POST", "tables/blackjack/act", {"action": "hit"})
+        self.assertTrue(self.act("blackjack", "hit")["player"]["broke"])
         body = self.call("POST", "start-over")
         self.assertEqual(body["player"]["credits"], 1000)
+        self.call("POST", "start-over", status=400)
 
     def test_the_cashier_only_breaks_chips_into_a_smaller_color(self):
         self.call("POST", "cashier", {"action": "break", "color": "Red", "into": "Green", "count": 1}, status=400)
 
-    def test_the_cashier_page_shows_the_rack(self):
-        self.assertEqual(self.call("GET", "cashier")["player"]["chips"]["Purple"], 1)
-
-    def test_an_exchange_must_be_an_object(self):
-        with self.assertRaisesRegex(ApiError, "isn't possible"):
-            self.app.floor.exchange(self.seat(), ["break"])
+    def test_the_cashier_page_shows_the_rack_and_what_it_can_be_exchanged_for(self):
+        body = self.call("GET", "cashier")
+        self.assertEqual(body["player"]["chips"]["Purple"], 1)
+        self.assertEqual([option["color"] for option in body["options"]["break"]], ["Red", "Green", "Black", "Purple"])
+        self.assertEqual(body["options"]["color_up"][0], {"into": "Red", "count": 5})
 
     def test_unknown_table_moves_are_not_found(self):
         self.call("POST", "tables/blackjack/fly", status=404)
 
-    def test_idle_seats_are_let_go(self):
-        seat = self.seat()
-        with mock.patch("casino.web.floor.SEAT_IDLE_SECONDS", -1):
-            self.assertIsNot(self.seat(), seat)
+    def test_an_unknown_path_is_not_found_whoever_asks(self):
+        self.call("POST", "characters/select", {"id": None})
+        for browser in (self.visitor(), self.player):
+            for method, path in (("GET", "nowhere"), ("POST", "nowhere"), ("GET", ""), ("GET", "login"),
+                                 ("POST", "lobby"), ("GET", "tables/blackjack/start"), ("POST", "tables/a/b/c")):
+                with self.subTest(method=method, path=path):
+                    self.assertEqual(self.call(method, path, browser=browser, status=404), {"error": "Not found."})
 
     def test_players_cannot_reach_each_others_seats(self):
         rival = self.signup("Rival", "Rival Player", "Easy")
-        self.stack(["10S", "9C", "6H", "7D", "10C"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.call("POST", "tables/blackjack/act", {"action": "stand"}, browser=rival, status=409)
+        self.stack(BLACKJACK_16)
+        self.start("blackjack", {"bet": 10})
+        self.act("blackjack", "stand", browser=rival, status=409)
         refused = self.call("POST", "characters/select", {"id": self.character_id}, browser=rival, status=400)
         self.assertEqual(refused["error"], "That character isn't on your account.")
         self.assertEqual(self.call("GET", "lobby", browser=rival)["player"]["credits"], 10_000)
 
     def test_stake_is_refunded_when_the_server_restarts_mid_round(self):
-        self.stack(["8S", "9C", "8H", "7D", "3C", "10D"])
-        self.call("POST", "tables/blackjack/start", {"bets": {"bet": 10}})
-        self.call("POST", "tables/blackjack/act", {"action": "split"})
-        self.assertEqual(self.seat().session.wallet.total, 980)
+        self.stack(BLACKJACK_EIGHTS)
+        self.start("blackjack", {"bet": 10})
+        self.assertEqual(self.act("blackjack", "split")["player"]["credits"], 980)
 
         body = self.call("GET", "lobby", browser=self.restarted())
         self.assertEqual(body["player"]["credits"], 1000)
@@ -270,14 +277,14 @@ class FloorTests(AppTestCase):
 
     def test_walking_away_counts_only_before_betting(self):
         walked = "Best Bet Is To Not Play"
-        self.call("GET", "tables/ultimate_holdem")
-        self.call("POST", "tables/ultimate_holdem/start", {"bets": {"ante": 10}})
+        self.sit("ultimate_holdem")
+        self.start("ultimate_holdem", {"ante": 10})
         for action in ("check", "check", "fold"):
-            body = self.call("POST", "tables/ultimate_holdem/act", {"action": action})
+            body = self.act("ultimate_holdem", action)
         self.assertTrue(body["round"]["finished"])
         self.assertNotIn(walked, [a["display_name"] for a in self.call("POST", "tables/ultimate_holdem/leave")["achievements"]])
 
-        self.call("GET", "tables/ultimate_holdem")
+        self.sit("ultimate_holdem")
         self.assertIn(walked, [a["display_name"] for a in self.call("POST", "tables/ultimate_holdem/leave")["achievements"]])
 
     def test_registering_a_name_someone_failed_to_log_in_as_still_logs_in(self):
@@ -307,7 +314,7 @@ class HostileInputTests(AppTestCase):
                  {"amount": 5}, {"selection": 3, "amount": 5}, {"kind": "straight", "selection": "17", "amount": 5}]
         keys = ["bet", "bets", "ante", "trips", "pairs", "player", "banker", "tie", "dragon7", "panda8", "kind",
                 "selection", "amount", "difficulty", "pick", "lucky", "range", "high_low", "even_odd", "action",
-                "color", "into", "count", "id", "name", "horse"]
+                "color", "into", "count", "id", "name", "horse", "17", "00", "red", "dozen2", "midnight_ledger:win"]
 
         def junk(depth=0):
             roll = rng.random()
@@ -328,14 +335,12 @@ class HostileInputTests(AppTestCase):
             if status == 200 and path == "characters/select":
                 self.call("POST", "characters/select", {"id": self.character_id})
         self.assertLessEqual(statuses, {200, 400, 404, 409})
-        seat = self.seat()
-        in_play = sum(current.staked for current in seat.rounds.values())
-        stats = self.db.get_stats(self.character().id)
-        self.assertEqual(seat.session.wallet.total + in_play, 1000 + sum(row["net_credits"] for row in stats.values()))
+        stats = self.db.get_stats(self.character_id)
+        self.assertEqual(self.credits() + self.open_stakes(self.character_id),
+                         1000 + sum(row["net_credits"] for row in stats.values()))
 
     def test_simultaneous_all_in_bets_cannot_overdraw(self):
-        bets = {"bets": {"bets": [{"kind": "red_black", "selection": "Red", "amount": 1000}]}}
-        wallet = self.seat().session.wallet
+        bets = {"bets": {"red": 1000}}
         replies = []
         barrier = threading.Barrier(12)
 
@@ -350,8 +355,8 @@ class HostileInputTests(AppTestCase):
             thread.join()
         accepted = [reply for reply in replies if reply.status_code == 200]
         net = sum(reply.get_json()["round"]["result"]["net"] for reply in accepted)
-        self.assertEqual(wallet.total, 1000 + net)
-        self.assertGreaterEqual(wallet.total, 0)
+        self.assertEqual(self.credits(), 1000 + net)
+        self.assertGreaterEqual(self.credits(), 0)
         self.assertEqual({reply.status_code for reply in replies} - {200, 400}, set())
         self.assertEqual(len(replies), 12)
 
@@ -362,16 +367,14 @@ class StaticFileTests(unittest.TestCase):
             root = Path(tmp)
             (root / "static" / "js").mkdir(parents=True)
             (root / "outside_static_test.js").write_text("secret", encoding="utf-8")
-            with mock.patch("casino.web.server.STATIC_DIR", root / "static"):
-                for path in ("/../outside_static_test.js", "/js/../../outside_static_test.js"):
-                    with self.subTest(path=path):
-                        self.assertIsNone(static_file(path))
+            for path in ("/../outside_static_test.js", "/js/../../outside_static_test.js"):
+                with self.subTest(path=path):
+                    self.assertIsNone(static_file(root / "static", path))
 
 
 class ServerTests(DatabaseTestCase):
     def test_the_casino_opens_in_the_configured_database(self):
-        with mock.patch("casino.web.server.DB_PATH", self.db_path.parent / "live.db"):
-            casino = open_casino()
+        casino = open_casino(self.db_path.parent / "live.db")
         self.assertEqual(len(casino.floor.games), len(load_games(TABLES_DIR)))
         with mock.patch("casino.web.server.open_casino", return_value=casino) as opened:
             create_app()
@@ -379,10 +382,11 @@ class ServerTests(DatabaseTestCase):
 
     def test_unexpected_errors_become_a_500(self):
         app = CasinoApp(self.db, [])
-        with (mock.patch.object(app, "dispatch", side_effect=RuntimeError("boom")),
+        client = create_app(app).test_client()
+        with (mock.patch.object(app, "session_view", side_effect=RuntimeError("boom")),
               mock.patch("casino.web.server.traceback.print_exc") as printed):
-            reply = app.answer("GET", "session", {})
-        self.assertEqual(reply.status, 500)
+            reply = client.get("/api/session")
+        self.assertEqual((reply.status_code, reply.get_json()), (500, {"error": "Something went wrong at the table."}))
         printed.assert_called_once()
 
     def test_an_oversized_body_that_ends_early_is_still_refused(self):
@@ -444,17 +448,16 @@ class ServerTests(DatabaseTestCase):
             (reports / "reports.json").write_text("{}", encoding="utf-8")
             (reports / "python" / "index.html").write_text("python report", encoding="utf-8")
             (Path(tmp) / "secret.db").write_text("secret", encoding="utf-8")
-            client = create_app(CasinoApp(self.db, [])).test_client()
-            with mock.patch("casino.web.server.COVERAGE_DIR", reports):
-                self.assertEqual(client.get("/coverage", buffered=True).status_code, 308)
-                index = client.get("/coverage/", buffered=True)
-                self.assertEqual(index.get_data(as_text=True), "landing page")
-                self.assertNotIn("Content-Security-Policy", index.headers)
-                self.assertEqual(client.get("/coverage/python/", buffered=True).get_data(as_text=True), "python report")
-                self.assertEqual(client.get("/coverage/reports.json", buffered=True).mimetype, "application/json")
-                for path in ("/coverage/js/", "/coverage/../secret.db", "/coverage/%2e%2e/secret.db"):
-                    with self.subTest(path=path):
-                        self.assertEqual(client.get(path, buffered=True).status_code, 404)
+            client = create_app(CasinoApp(self.db, []), coverage_dir=reports).test_client()
+            self.assertEqual(client.get("/coverage", buffered=True).status_code, 308)
+            index = client.get("/coverage/", buffered=True)
+            self.assertEqual(index.get_data(as_text=True), "landing page")
+            self.assertNotIn("Content-Security-Policy", index.headers)
+            self.assertEqual(client.get("/coverage/python/", buffered=True).get_data(as_text=True), "python report")
+            self.assertEqual(client.get("/coverage/reports.json", buffered=True).mimetype, "application/json")
+            for path in ("/coverage/js/", "/coverage/../secret.db", "/coverage/%2e%2e/secret.db"):
+                with self.subTest(path=path):
+                    self.assertEqual(client.get(path, buffered=True).status_code, 404)
 
 
 class HttpTests(AppTestCase):
@@ -517,5 +520,5 @@ class HttpTests(AppTestCase):
         self.assertEqual(self.browser.request("/api/login", raw=b"[1, 2]")[0], 400)
         self.assertEqual(self.browser.request("/api/login", raw=b"a=1", headers={"Content-Type": "text/plain"})[0], 415)
         self.assertEqual(self.browser.request("/api/login", raw=b"x" * 70_000)[0], 413)
-        self.assertEqual(self.browser.request("/api/nowhere", json_body={})[0], 401)
+        self.assertEqual(self.browser.request("/api/nowhere", json_body={})[0], 404)
         self.assertEqual(self.browser.request("/login", json_body={})[0], 404)

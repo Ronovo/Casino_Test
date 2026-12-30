@@ -4,7 +4,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from enum import Enum
 from fractions import Fraction
-from typing import TYPE_CHECKING, Any, Callable, Hashable, Mapping
+from typing import TYPE_CHECKING, Any, Iterable, Mapping
 
 from casino.engine.chips import fmt_credits
 
@@ -33,15 +33,38 @@ class Bet:
         return self.name if self.selection is None else f"{self.name} ({self.selection})"
 
 
+@dataclass(frozen=True)
+class Spot:
+    """A place on the felt that takes chips. Each credit staked there takes `takes` credits from the rack (an Ante
+    also buys a Blind) and needs `holds` more left in it (for a Play bet). The player puts chips only on a spot
+    that is `placed`: the table fills the others itself, or isn't taking bets there this round."""
+    key: str
+    name: str
+    pays: float | None = None
+    minimum: int = 1
+    takes: int = 1
+    holds: int = 0
+    placed: bool = True
+
+    def bet(self, amount: int) -> Bet:
+        return Bet(self.name, amount)
+
+    def view(self) -> dict[str, Any]:
+        return {"key": self.key, "name": self.name, "pays": None if self.pays is None else format_ratio(self.pays),
+                "takes": self.takes, "holds": self.holds, "placed": self.placed}
+
+
+def by_key(spots: Iterable[Spot]) -> dict[str, Spot]:
+    return {spot.key: spot for spot in spots}
+
+
 def is_whole(value: Any) -> bool:
     """An int from the client's JSON. true and false are ints to Python, so they are refused."""
     return isinstance(value, int) and not isinstance(value, bool)
 
 
-def read_stake(value: Any, label: str, minimum: int = 1, maximum: int | None = None, optional: bool = False) -> int:
-    """Validate a stake sent by a client. Optional stakes may be missing or 0, meaning no bet."""
-    if optional and value in (None, 0):
-        return 0
+def read_stake(value: Any, label: str, minimum: int = 1, maximum: int | None = None) -> int:
+    """Validate a stake sent by a client."""
     if not is_whole(value):
         raise BetError(f"{label}: the stake must be a whole number of credits.")
     if value < max(minimum, 1):
@@ -51,31 +74,30 @@ def read_stake(value: Any, label: str, minimum: int = 1, maximum: int | None = N
     return value
 
 
-def add_stake(bet: Bet, value: Any, minimum: int, maximum: int | None) -> None:
-    """Add a client's stake to a bet that may already hold chips, keeping the total inside the table maximum."""
-    bet.amount += read_stake(value, bet.label, minimum, maximum)
-    if maximum is not None and bet.amount > maximum:
-        raise BetError(f"{bet.label}: the maximum stake is {fmt_credits(maximum)}.")
-
-
-def gather_slip(items: Any, read_spot: Callable[[Mapping[str, Any]], tuple[Hashable, str, Any]],
-                minimum: int, maximum: int | None) -> dict[Hashable, Bet]:
-    """Bets sent as a list of objects with an "amount"; stakes on the same spot add up. read_spot turns one object
-    into (spot, bet name, selection), raising BetError for a spot that isn't on the board."""
-    if not isinstance(items, list) or not items:
+def read_stakes(data: Mapping[str, Any], spots: Mapping[str, Spot], maximum: int | None) -> dict[str, int]:
+    """The stakes a client sent as {spot: amount}. A spot the player can't put chips on is refused, and so is a
+    request with no chips on any spot. A stake that is missing or 0 is no bet on that spot."""
+    stakes = {}
+    for key, value in data.items():
+        spot = spots.get(key)
+        if spot is None or not spot.placed:
+            raise BetError("That bet isn't on the table.")
+        if value is None or (is_whole(value) and value == 0):
+            continue
+        stakes[key] = read_stake(value, spot.name, spot.minimum, maximum)
+    if not stakes:
         raise BetError("Place at least one bet first.")
-    slip: dict[Hashable, Bet] = {}
-    for item in items:
-        if not isinstance(item, Mapping):
-            raise BetError("That bet isn't on the board.")
-        spot, name, selection = read_spot(item)
-        add_stake(slip.setdefault(spot, Bet(name, 0, selection)), item.get("amount"), minimum, maximum)
-    return slip
+    return stakes
 
 
 def format_ratio(ratio: float) -> str:
     fraction = Fraction(str(ratio)).limit_denominator(100)
     return f"{fraction.numerator:,}:{fraction.denominator:,}"
+
+
+def ratio_in_words(ratio: float) -> str:
+    """A payout the way a felt prints it: 3 to 2."""
+    return format_ratio(ratio).replace(":", " to ")
 
 
 def payout(amount: int, outcome: Outcome, ratio: float = 1) -> int:

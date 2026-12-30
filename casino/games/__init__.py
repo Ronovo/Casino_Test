@@ -24,5 +24,8 @@ def load_games(tables_dir: str | Path) -> list[Game]:
         table = TableConfig.from_file(path)
         if table.game not in GAME_TYPES:
             raise ValueError(f"{path.name}: unknown game type '{table.game}'")
-        games.append(GAME_TYPES[table.game](table))
+        try:
+            games.append(GAME_TYPES[table.game](table))
+        except ValueError as error:
+            raise ValueError(f"{path.name}: {error}") from error
     return sorted(games, key=lambda game: (game.table.order, game.title))

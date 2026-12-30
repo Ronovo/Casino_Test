@@ -59,9 +59,9 @@ class Shoe:
         self._cards = list(cards)
 
     @classmethod
-    def shuffled(cls, decks: int = 1, rng: random.Random | None = None) -> "Shoe":
+    def shuffled(cls, decks: int, rng: random.Random) -> "Shoe":
         cards = [Card(rank, suit) for _ in range(decks) for suit in SUITS for rank in RANKS]
-        (rng or random).shuffle(cards)
+        rng.shuffle(cards)
         return cls(cards)
 
     @classmethod

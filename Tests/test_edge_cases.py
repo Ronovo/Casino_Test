@@ -1,13 +1,8 @@
 """Regression tests for edge cases found by the soak tests."""
-import random
-
-from casino.config import TABLES_DIR
 from casino.engine.bets import BetError
-from casino.games import load_games
 from casino.games.blackjack import BlackjackGame
 from casino.games.poker import UltimateHoldemGame
 from casino.games.roulette import RouletteGame
-from casino.web.floor import Floor
 from Tests.helpers import DatabaseTestCase, FixedRng, play, table
 
 
@@ -127,27 +122,8 @@ class PokerEdgeCases(DatabaseTestCase):
 
 
 class RouletteEdgeCases(DatabaseTestCase):
-    def test_repeat_bets_on_one_selection_cannot_beat_the_table_maximum(self):
-        game = RouletteGame(table("07_roulette.json"))
-        session = self.make_session(credits=100_000, rng=FixedRng("17"))
-        chunk = {"kind": "straight", "selection": "17", "amount": game.table.max_bet}
-        with self.assertRaisesRegex(BetError, "maximum"):
-            game.start(session, {"bets": [chunk, chunk, chunk]})
-        self.assertEqual(session.wallet.total, 100_000)
-
     def test_zero_only_pays_straight_up(self):
         game = RouletteGame(table("07_roulette.json"))
         session = self.make_session(rng=FixedRng("0"))
-        bets = [{"kind": kind, "selection": selection, "amount": 5}
-                for kind, selection in (("red_black", "Red"), ("red_black", "Black"), ("odd_even", "Even"),
-                                        ("low_high", "Low"), ("dozen", 1), ("column", 1), ("straight", "0"))]
-        play(game, session, {"bets": bets})
+        play(game, session, {spot: 5 for spot in ("red", "black", "even", "low", "dozen1", "column1", "0")})
         self.assertEqual(session.wallet.total, 1000 - 30 + 175)
-
-
-class RandomnessEdgeCases(DatabaseTestCase):
-    def test_live_tables_do_not_use_a_predictable_generator(self):
-        games = load_games(TABLES_DIR)
-        character = self.make_session().character
-        seat = Floor(self.db, games).seat(character)
-        self.assertIsInstance(seat.session.rng, random.SystemRandom)

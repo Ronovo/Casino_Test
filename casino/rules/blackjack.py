@@ -39,7 +39,7 @@ def can_split(cards: Sequence[Card]) -> bool:
     return len(cards) == 2 and card_points(cards[0]) == card_points(cards[1])
 
 
-def dealer_should_hit(cards: Sequence[Card], stands_on: int = 17, hit_soft_17: bool = False) -> bool:
+def dealer_should_hit(cards: Sequence[Card], stands_on: int, hit_soft_17: bool) -> bool:
     value, soft = hand_value(cards)
     if value < stands_on:
         return True

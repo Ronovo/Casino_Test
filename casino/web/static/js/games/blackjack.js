@@ -11,9 +11,8 @@ function arcText(text) {
 const HOLD_MS = 2500;
 
 function legend(table) {
-  return h('div', { class: 'bj-legend' },
-    arcText(`Blackjack pays ${table.layout.natural.replace(':', ' to ')}`),
-    h('div', { class: 'felt-legend bj-rule' }, 'Dealer must hit soft 17 · Insurance pays 2 to 1'));
+  const [arc, rule] = table.layout.felt;
+  return h('div', { class: 'bj-legend' }, arcText(arc), h('div', { class: 'felt-legend bj-rule' }, rule));
 }
 
 export function render(ctx, mount) {
@@ -44,18 +43,22 @@ export function render(ctx, mount) {
     seat.append(lockedSpot(ctx, hand.status || 'Bet', hand.bet));
     return seat;
   });
-  const opening = !ctx.local.cards.dealer;
+  const opening = !ctx.drawn.cards.dealer;
   const dealer = handEl(ctx, 'dealer', round.dealer.cards, { start: opening ? 150 : playerUntil, step: opening ? 300 : 500 });
   const reveal = round.finished ? dealer.until + 250 : 0;
   const dealerSeat = seatEl('Dealer', null, dealer.el, 'dealer');
   dealerSeat.firstChild.append(late(h('span', { class: `pill ${round.dealer.state}` }, round.dealer.label), reveal));
-  if (round.insurance) dealerSeat.append(h('div', { class: 'bj-insurance' }, lockedSpot(ctx, 'Insurance', round.insurance)));
+  if (round.insurance) {
+    dealerSeat.append(h('div', { class: 'bj-insurance' }, lockedSpot(ctx, 'Insurance', round.insurance)));
+  }
 
-  if (!round.finished) add(mount, actionBar(ctx, round));
+  if (!round.finished) {
+    add(mount, actionBar(ctx, round));
+  }
   add(mount, felt);
   add(felt, h('div', { class: 'hands bj-curve' }, hands), dealerSeat, legend(table));
   if (round.finished) {
-    settleRound(ctx, felt, round, { delay: reveal, hold: HOLD_MS, again: `Deal again (${credits(ctx.local.lastBets?.bet || 0)})` });
+    settleRound(ctx, felt, round, { delay: reveal, hold: HOLD_MS, again: `Deal again (${credits(ctx.visit.lastBets?.bet || 0)})` });
   }
   return reveal;
 }

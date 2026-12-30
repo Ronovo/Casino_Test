@@ -2,7 +2,7 @@ import unittest
 
 from ronovo_portfolio_auth.accounts import PASSWORD_RULE
 
-from Tests.helpers import PASSWORD, SECURITY, AppTestCase
+from Tests.helpers import PASSWORD, SECURITY_BODY, AppTestCase
 
 
 class PasswordResetTests(AppTestCase):
@@ -12,7 +12,7 @@ class PasswordResetTests(AppTestCase):
 
     def test_the_right_answer_sets_a_new_password_and_logs_out_everywhere(self):
         self.assertEqual(self.call("POST", "reset-question", {"username": "ronovo"}, self.visitor()),
-                         {"question": SECURITY[0]})
+                         {"question": SECURITY_BODY["question"]})
         self.assertEqual(self.reset("REX"), {"reset": True})
         self.assertIsNone(self.call("GET", "session")["user"])
         self.call("GET", "lobby", status=401)

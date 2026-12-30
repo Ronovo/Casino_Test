@@ -1,0 +1,479 @@
+{
+  "seat": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "table": {
+      "key": "ultimate_holdem",
+      "game": "poker",
+      "title": "Ultimate Texas Hold'em",
+      "description": "A 1v1 showdown against the dealer. Raise early for a bigger Play bet.",
+      "min_bet": 1,
+      "max_bet": 5000,
+      "min_buy_in": 3,
+      "rules": [
+        [
+          "Ultimate Texas Hold'em squares you off against the dealer. Best five-card poker hand wins.",
+          "You and the dealer each get two private cards and share five community cards.",
+          "Your hand is the best five cards out of your two plus the five on the board.",
+          "To play, place an Ante (minimum 1 cr). An equal Blind bet is placed automatically, and you must keep at least one more Ante's worth of chips back for a Play bet."
+        ],
+        [
+          "You get one chance to make a Play bet, and the earlier you make it, the bigger it can be:",
+          "Pre-Flop: check, or raise 3x or 4x your Ante.",
+          "The Flop: if you checked, check again or bet 2x your Ante.",
+          "Turn & River: if you checked twice, bet 1x your Ante or fold (losing Ante and Blind).",
+          "The dealer needs at least a Pair to qualify. If the dealer doesn't qualify, your Ante is returned."
+        ],
+        [
+          "Showdown:",
+          "You win: Play and Ante pay 1:1. Blind pays the Blind table for a Straight or better, otherwise it pushes.",
+          "You lose: Ante, Blind and Play lose (the Ante pushes if the dealer didn't qualify).",
+          "Tie: everything pushes.",
+          "Side bets are optional and pay on your cards alone, even if you fold or lose the hand:",
+          "Trips: your final hand is Three of a Kind or better.",
+          "Pairs Bonus: your two starting cards are a pair."
+        ]
+      ],
+      "paytable": [
+        {
+          "title": "Ante and Play",
+          "rows": [
+            [
+              "You win",
+              "1:1"
+            ]
+          ]
+        },
+        {
+          "title": "Blind (when you win)",
+          "rows": [
+            [
+              "Royal Flush",
+              "500:1"
+            ],
+            [
+              "Straight Flush",
+              "50:1"
+            ],
+            [
+              "Four of a Kind",
+              "10:1"
+            ],
+            [
+              "Full House",
+              "3:1"
+            ],
+            [
+              "Flush",
+              "3:2"
+            ],
+            [
+              "Straight",
+              "1:1"
+            ],
+            [
+              "Anything less",
+              "push"
+            ]
+          ]
+        },
+        {
+          "title": "Trips",
+          "rows": [
+            [
+              "Royal Flush",
+              "50:1"
+            ],
+            [
+              "Straight Flush",
+              "40:1"
+            ],
+            [
+              "Four of a Kind",
+              "30:1"
+            ],
+            [
+              "Full House",
+              "8:1"
+            ],
+            [
+              "Flush",
+              "6:1"
+            ],
+            [
+              "Straight",
+              "5:1"
+            ],
+            [
+              "Three of a Kind",
+              "3:1"
+            ]
+          ]
+        },
+        {
+          "title": "Pairs Bonus (starting hand)",
+          "rows": [
+            [
+              "Pair of As",
+              "25:1"
+            ],
+            [
+              "Pair of Ks",
+              "10:1"
+            ],
+            [
+              "Pair of Qs",
+              "8:1"
+            ],
+            [
+              "Pair of Js",
+              "6:1"
+            ],
+            [
+              "Pair of 10s",
+              "5:1"
+            ],
+            [
+              "Pair of 2-9s",
+              "3:1"
+            ]
+          ]
+        }
+      ],
+      "layout": {
+        "spots": [
+          {
+            "key": "trips",
+            "name": "Trips",
+            "pays": null,
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          },
+          {
+            "key": "ante",
+            "name": "Ante",
+            "pays": "1:1",
+            "takes": 2,
+            "holds": 1,
+            "placed": true
+          },
+          {
+            "key": "blind",
+            "name": "Blind",
+            "pays": null,
+            "takes": 1,
+            "holds": 0,
+            "placed": false
+          },
+          {
+            "key": "play",
+            "name": "Play",
+            "pays": "1:1",
+            "takes": 1,
+            "holds": 0,
+            "placed": false
+          },
+          {
+            "key": "pairs",
+            "name": "Pairs Bonus",
+            "pays": null,
+            "takes": 1,
+            "holds": 0,
+            "placed": true
+          }
+        ],
+        "felt": [
+          "Dealer qualifies with a pair or better",
+          "Raise early for a bigger Play bet: 4x · 3x · 2x · 1x"
+        ]
+      }
+    },
+    "betting": {},
+    "round": null
+  },
+  "playing": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 980,
+      "chips": {
+        "White": 25,
+        "Red": 6,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": false,
+      "actions": [
+        {
+          "id": "check",
+          "label": "Check"
+        },
+        {
+          "id": "play4",
+          "label": "Raise 4x (40 cr)"
+        },
+        {
+          "id": "play3",
+          "label": "Raise 3x (30 cr)"
+        }
+      ],
+      "street": "Pre-Flop",
+      "player": [
+        {
+          "rank": "A",
+          "suit": "S"
+        },
+        {
+          "rank": "A",
+          "suit": "D"
+        }
+      ],
+      "player_hand": "Pair of Aces",
+      "board": [
+        null,
+        null,
+        null,
+        null,
+        null
+      ],
+      "dealer": [
+        null,
+        null
+      ],
+      "dealer_hand": null,
+      "bets": {
+        "ante": 10,
+        "blind": 10
+      }
+    },
+    "betting": {}
+  },
+  "flop": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 980,
+      "chips": {
+        "White": 25,
+        "Red": 6,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "round": {
+      "finished": false,
+      "actions": [
+        {
+          "id": "check",
+          "label": "Check"
+        },
+        {
+          "id": "play2",
+          "label": "Bet 2x (20 cr)"
+        }
+      ],
+      "street": "The Flop",
+      "player": [
+        {
+          "rank": "A",
+          "suit": "S"
+        },
+        {
+          "rank": "A",
+          "suit": "D"
+        }
+      ],
+      "player_hand": "Pair of Aces",
+      "board": [
+        {
+          "rank": "2",
+          "suit": "C"
+        },
+        {
+          "rank": "7",
+          "suit": "S"
+        },
+        {
+          "rank": "K",
+          "suit": "D"
+        },
+        null,
+        null
+      ],
+      "dealer": [
+        null,
+        null
+      ],
+      "dealer_hand": null,
+      "bets": {
+        "ante": 10,
+        "blind": 10
+      }
+    },
+    "betting": {}
+  },
+  "finished": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1140,
+      "chips": {
+        "White": 25,
+        "Red": 8,
+        "Green": 7,
+        "Black": 4,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [
+      {
+        "display_name": "First Step...",
+        "description": "Win a game of Poker"
+      },
+      {
+        "display_name": "Dealer's Fault",
+        "description": "Push by Dealer Not Qualifying"
+      },
+      {
+        "display_name": "Do What You Must, I Have Already Won",
+        "description": "Win a Pairs Bet"
+      }
+    ],
+    "notices": [],
+    "round": {
+      "finished": true,
+      "actions": [],
+      "street": "Showdown",
+      "player": [
+        {
+          "rank": "A",
+          "suit": "S"
+        },
+        {
+          "rank": "A",
+          "suit": "D"
+        }
+      ],
+      "player_hand": "Pair of Aces",
+      "board": [
+        {
+          "rank": "2",
+          "suit": "C"
+        },
+        {
+          "rank": "7",
+          "suit": "S"
+        },
+        {
+          "rank": "K",
+          "suit": "D"
+        },
+        {
+          "rank": "9",
+          "suit": "D"
+        },
+        {
+          "rank": "5",
+          "suit": "C"
+        }
+      ],
+      "dealer": [
+        {
+          "rank": "3",
+          "suit": "H"
+        },
+        {
+          "rank": "4",
+          "suit": "H"
+        }
+      ],
+      "dealer_hand": "High Card, King",
+      "bets": {
+        "ante": 10,
+        "blind": 10,
+        "pairs": 5,
+        "trips": 5,
+        "play": 40
+      },
+      "result": {
+        "net": 160,
+        "notes": [
+          "You: Pair of Aces",
+          "Dealer: High Card, King (doesn't qualify, Ante pushes)"
+        ],
+        "settlements": [
+          {
+            "label": "Ante",
+            "amount": 10,
+            "result": "push",
+            "ratio": null,
+            "returned": 10,
+            "net": 0
+          },
+          {
+            "label": "Play",
+            "amount": 40,
+            "result": "win",
+            "ratio": "1:1",
+            "returned": 80,
+            "net": 40
+          },
+          {
+            "label": "Blind",
+            "amount": 10,
+            "result": "push",
+            "ratio": null,
+            "returned": 10,
+            "net": 0
+          },
+          {
+            "label": "Trips",
+            "amount": 5,
+            "result": "lose",
+            "ratio": null,
+            "returned": 0,
+            "net": -5
+          },
+          {
+            "label": "Pairs Bonus",
+            "amount": 5,
+            "result": "win",
+            "ratio": "25:1",
+            "returned": 130,
+            "net": 125
+          }
+        ]
+      }
+    },
+    "betting": {}
+  }
+}

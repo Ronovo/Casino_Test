@@ -1,5 +1,5 @@
 import { add, h } from '../dom.js';
-import { betBar, betSlip, handEl, late, lockedSpot, seatEl, settleRound, spotEl } from '../ui.js';
+import { betBar, betSlip, byKey, handEl, late, lockedSpot, seatEl, settleRound, spotEl } from '../ui.js';
 
 const WINNER_TEXT = { player: 'Player wins', banker: 'Banker wins', tie: 'Tie' };
 // Nothing to do during the coup, so the finished table stays up longer than at the other card tables.
@@ -14,12 +14,12 @@ function stripEl(dragon, tie, panda) {
 export function render(ctx, mount) {
   const { round, table } = ctx;
   const felt = h('div', { class: 'felt red cardfelt bac' });
-  const bets = Object.fromEntries(table.layout.bets.map((bet) => [bet.key, bet]));
-  const pays = (key) => `pays ${bets[key].pays}`;
+  const spots = byKey(table.layout.spots);
+  const pays = (key) => `pays ${spots[key].pays}`;
 
   if (!round) {
     const slip = betSlip(ctx);
-    const spot = (key) => spotEl(ctx, slip, key, bets[key].label, pays(key), { wide: true });
+    const spot = (key) => spotEl(ctx, slip, key, spots[key].name, pays(key), { wide: true });
     add(mount, betBar(ctx, slip, { label: 'Deal', onDeal: () => ctx.start({ ...slip.stakes }) }), felt);
     add(felt,
       h('div', { class: 'hands bac-boxes' },
@@ -35,7 +35,7 @@ export function render(ctx, mount) {
   const player = handEl(ctx, 'player', round.player.cards, { start: 0, step: 800 });
   const banker = handEl(ctx, 'banker', round.banker.cards, { start: 400, step: 800 });
   const reveal = Math.max(player.until, banker.until) + 200;
-  const placed = (key) => (round.stakes[key] ? lockedSpot(ctx, bets[key].label, round.stakes[key], pays(key)) : null);
+  const placed = (key) => (round.stakes[key] ? lockedSpot(ctx, spots[key].name, round.stakes[key], pays(key)) : null);
   const crown = (key) => round.winner === key && late(h('div', { class: 'bac-win' }), reveal);
   const box = (name, key, side, dealt) => {
     const el = seatEl(name, null, [dealt.el, placed(key), crown(key)], `bac-${key}`);

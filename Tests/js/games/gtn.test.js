@@ -1,13 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { render } from '../../../casino/web/static/js/games/gtn.js';
+import replies from '../../fixtures/gtn.json';
 import { byText, click, makeCtx, mount } from '../helpers.js';
 
-const RATIOS = { exact: '5:1', close: '1:1', high_low: '1:1', even_odd: '1:1', range: '2:1', lucky_1: '3:1',
-  lucky_2: '1:1' };
-const table = { layout: { difficulties: [
-  { name: 'Easy', max_number: 10, scale: 1, half: 5, range_size: 2, digits: 2, ratios: RATIOS },
-  { name: 'Medium', max_number: 100, scale: 10, half: 50, range_size: 20, digits: 3, ratios: RATIOS },
-] } };
+const { table } = replies.seat;
 
 function redraw(ctx, el) {
   el.replaceChildren();
@@ -35,6 +31,8 @@ describe('guess the number', () => {
     expect(render(ctx, el)).toBe(0);
     expect(el.querySelector('.sealed').textContent).toBe('??');
     expect(el.querySelector('.difficulty .toggle.on').textContent).toBe('Easy: 1 to 10');
+    expect([...el.querySelectorAll('.difficulty .toggle')].at(-1).textContent).toBe('Impossible: 1 to 100,000,000');
+    expect(row(el, 'Pick a Number').querySelector('.pays').textContent).toBe('exact 5:1 · within 1 pays 1:1');
 
     type(row(el, 'Pick a Number').querySelector('input'), '07');
     type(row(el, 'Range').querySelector('input'), '3');
@@ -43,7 +41,9 @@ describe('guess the number', () => {
     type(second, '9');
     click(byText(row(el, 'High / Low'), 'button', 'High'));
     click(byText(row(el, 'Even / Odd'), 'button', 'Odd'));
-    for (const name of ['Pick a Number', 'Range', 'Lucky Combo', 'High / Low', 'Even / Odd']) addChip(el, name);
+    for (const name of ['Pick a Number', 'Range', 'Lucky Combo', 'High / Low', 'Even / Odd']) {
+      addChip(el, name);
+    }
     addChip(el, 'Range');
     click(byText(row(el, 'Range'), 'button', '−'));
 
@@ -63,8 +63,7 @@ describe('guess the number', () => {
     addChip(el, 'Pick a Number');
     type(row(el, 'Pick a Number').querySelector('input'), 'seven');
     click(byText(el, 'button', 'Reveal the number'));
-    ctx.local.stakes = {};
-    redraw(ctx, el);
+    click(byText(el, 'button', 'Clear'));
     addChip(el, 'Lucky Combo');
     type(row(el, 'Lucky Combo').querySelector('input'), '4');
     click(byText(el, 'button', 'Reveal the number'));
@@ -80,19 +79,20 @@ describe('guess the number', () => {
     render(ctx, el);
     addChip(el, 'Pick a Number');
     click(byText(el, 'button', 'Medium: 1 to 100'));
-    expect(ctx.local.stakes).toEqual({});
+    expect(ctx.visit.stakes).toEqual({});
     expect(el.querySelector('.sealed').textContent).toBe('???');
     expect(row(el, 'Range').textContent).toContain('20 numbers in a row');
+    expect(row(el, 'Lucky Combo').querySelector('.pays').textContent).toBe('#1 pays 30:1 · #2 pays 10:1');
   });
 
   it('reveals the number one digit at a time', () => {
-    const ctx = makeCtx({ table, round: { difficulty: 'Medium', number: 7, finished: true, actions: [],
-      result: { net: 0, notes: [], settlements: [] } } });
+    const ctx = makeCtx({ table, round: replies.finished.round });
     const el = mount();
     expect(render(ctx, el)).toBe(3 * 350 + 300);
     const digits = el.querySelectorAll('.digit.shown');
     expect([...digits].map((d) => d.textContent).join('')).toBe('007');
     expect(digits[2].style.animationDelay).toBe('700ms');
+    expect(el.querySelector('.felt-legend').textContent).toBe('Medium: 1 to 100');
     expect(el.querySelector('.felt-legend.reveal').textContent).toBe('The number is 7');
   });
 });

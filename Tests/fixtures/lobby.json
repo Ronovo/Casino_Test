@@ -1,0 +1,244 @@
+{
+  "fresh": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "tables": [
+      {
+        "key": "blackjack",
+        "game": "blackjack",
+        "title": "Blackjack",
+        "description": "Vegas rules: six decks, the dealer hits soft 17, and blackjack pays 3:2.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "ultimate_holdem",
+        "game": "poker",
+        "title": "Ultimate Texas Hold'em",
+        "description": "A 1v1 showdown against the dealer. Raise early for a bigger Play bet.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 3,
+        "in_progress": false
+      },
+      {
+        "key": "ez_baccarat",
+        "game": "baccarat",
+        "title": "EZ Baccarat",
+        "description": "Commission-free baccarat with Dragon 7 and Panda 8 bonus bets.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "guess_the_number",
+        "game": "gtn",
+        "title": "Guess the Number",
+        "description": "The dealer seals a number. Bet on what it is, how close you are, or where it falls.",
+        "min_bet": 1,
+        "max_bet": 100,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "roulette",
+        "game": "roulette",
+        "title": "Roulette",
+        "description": "The Vegas double-zero wheel: 0 and 00 both belong to the house.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "horse_racing",
+        "game": "racing",
+        "title": "Ronovo Downs: Horse Racing",
+        "description": "Eight horses, a 40-race season and stewards who weigh down anyone winning too much.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      }
+    ]
+  },
+  "in_play": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 990,
+      "chips": {
+        "White": 25,
+        "Red": 8,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "tables": [
+      {
+        "key": "blackjack",
+        "game": "blackjack",
+        "title": "Blackjack",
+        "description": "Vegas rules: six decks, the dealer hits soft 17, and blackjack pays 3:2.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": true
+      },
+      {
+        "key": "ultimate_holdem",
+        "game": "poker",
+        "title": "Ultimate Texas Hold'em",
+        "description": "A 1v1 showdown against the dealer. Raise early for a bigger Play bet.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 3,
+        "in_progress": false
+      },
+      {
+        "key": "ez_baccarat",
+        "game": "baccarat",
+        "title": "EZ Baccarat",
+        "description": "Commission-free baccarat with Dragon 7 and Panda 8 bonus bets.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "guess_the_number",
+        "game": "gtn",
+        "title": "Guess the Number",
+        "description": "The dealer seals a number. Bet on what it is, how close you are, or where it falls.",
+        "min_bet": 1,
+        "max_bet": 100,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "roulette",
+        "game": "roulette",
+        "title": "Roulette",
+        "description": "The Vegas double-zero wheel: 0 and 00 both belong to the house.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "horse_racing",
+        "game": "racing",
+        "title": "Ronovo Downs: Horse Racing",
+        "description": "Eight horses, a 40-race season and stewards who weigh down anyone winning too much.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      }
+    ]
+  },
+  "interrupted": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [
+      "A round was interrupted. Your 10 cr stake has been returned."
+    ],
+    "tables": [
+      {
+        "key": "blackjack",
+        "game": "blackjack",
+        "title": "Blackjack",
+        "description": "Vegas rules: six decks, the dealer hits soft 17, and blackjack pays 3:2.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "ultimate_holdem",
+        "game": "poker",
+        "title": "Ultimate Texas Hold'em",
+        "description": "A 1v1 showdown against the dealer. Raise early for a bigger Play bet.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 3,
+        "in_progress": false
+      },
+      {
+        "key": "ez_baccarat",
+        "game": "baccarat",
+        "title": "EZ Baccarat",
+        "description": "Commission-free baccarat with Dragon 7 and Panda 8 bonus bets.",
+        "min_bet": 1,
+        "max_bet": 10000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "guess_the_number",
+        "game": "gtn",
+        "title": "Guess the Number",
+        "description": "The dealer seals a number. Bet on what it is, how close you are, or where it falls.",
+        "min_bet": 1,
+        "max_bet": 100,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "roulette",
+        "game": "roulette",
+        "title": "Roulette",
+        "description": "The Vegas double-zero wheel: 0 and 00 both belong to the house.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      },
+      {
+        "key": "horse_racing",
+        "game": "racing",
+        "title": "Ronovo Downs: Horse Racing",
+        "description": "Eight horses, a 40-race season and stewards who weigh down anyone winning too much.",
+        "min_bet": 1,
+        "max_bet": 5000,
+        "min_buy_in": 1,
+        "in_progress": false
+      }
+    ]
+  }
+}

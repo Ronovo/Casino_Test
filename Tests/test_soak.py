@@ -1,4 +1,5 @@
-"""Thousands of random rounds per game, checking after every move that no credit appears or vanishes."""
+"""Thousands of random rounds per game, played from a seat as the server plays them, checking after every move that
+no credit appears or vanishes and that the stake on record matches the chips on the table."""
 import os
 import random
 import unittest
@@ -7,7 +8,8 @@ from casino.config import TABLES_DIR
 from casino.engine.bets import BetError
 from casino.engine.chips import Chips
 from casino.games import load_games
-from casino.rules import roulette
+from casino.web.floor import Floor
+from casino.web.seat import NotNow
 from Tests.helpers import DatabaseTestCase
 
 
@@ -31,12 +33,7 @@ def baccarat_bets(rng, game, credits):
 
 def roulette_bets(rng, game, credits):
     low = game.table.min_bet
-    choices = [("straight", rng.choice(roulette.WHEEL)), ("red_black", rng.choice(["Red", "Black"])),
-               ("odd_even", rng.choice(["Odd", "Even"])), ("low_high", rng.choice(["Low", "High"])),
-               ("dozen", rng.randint(1, 3)), ("column", rng.randint(1, 3))]
-    picked = rng.sample(choices, rng.randint(1, len(choices)))
-    return {"bets": [{"kind": kind, "selection": selection, "amount": rng.randint(low, low + 20)}
-                     for kind, selection in picked]}
+    return {spot: rng.randint(low, low + 20) for spot in rng.sample(list(game.spots), rng.randint(1, 6))}
 
 
 def gtn_bets(rng, game, credits):
@@ -51,13 +48,16 @@ def gtn_bets(rng, game, credits):
 
 
 def racing_bets(rng, game, credits):
-    picks = rng.sample([(horse.key, kind) for horse in game.horses for kind in ("win", "place", "show")],
-                       rng.randint(1, 10))
-    return {"bets": [{"horse": horse, "kind": kind, "amount": rng.randint(1, 25)} for horse, kind in picks]}
+    """Stakes on any of the 24 spots, priced or not: the board changes every race, so some are refused."""
+    spots = [f"{horse.key}:{kind}" for horse in game.horses for kind in ("win", "place", "show")]
+    return {spot: rng.randint(1, 25) for spot in rng.sample(spots, rng.randint(1, 10))}
 
 
 BET_MAKERS = {"racing": racing_bets, "blackjack": blackjack_bets, "poker": poker_bets, "baccarat": baccarat_bets,
               "roulette": roulette_bets, "gtn": gtn_bets}
+# For a round in progress: (the bets shown on the table, the credits already lost for good).
+ON_THE_TABLE = {"blackjack": lambda view: (sum(hand["bet"] for hand in view["hands"]), view["insurance"]),
+                "poker": lambda view: (sum(view["bets"].values()), 0)}
 
 
 @unittest.skipUnless(os.environ.get("CASINO_SOAK"), "set CASINO_SOAK=1 to run the soak tests")
@@ -65,46 +65,55 @@ class SoakTests(DatabaseTestCase):
     def soak(self, table_key, rounds, credits, seed=1, top_up=True):
         """Play random rounds with random legal moves. Returns (rounds played, bets refused)."""
         game = GAMES[table_key]
-        session = self.make_session(credits=credits, rng=random.Random(seed), name=f"{table_key}-{seed}-{credits}")
+        character = self.db.create_character(f"{table_key}-{seed}-{credits}", "Medium", Chips.make_change(credits),
+                                             self.owner.id)
+        sittings = iter(range(seed, seed + rounds + 1))
+
+        def sit_down():
+            return Floor(self.db, [game], rng_factory=lambda: random.Random(next(sittings))).seat(character)
+
+        seat = sit_down()
         rng = random.Random(seed + 1000)
         make_bets = BET_MAKERS[game.game_key]
         played = total_net = refused = 0
         for _ in range(rounds):
-            if top_up and session.wallet.total < game.min_buy_in:
-                session.wallet.reset(Chips.make_change(credits))
-            before = session.wallet.total
+            before = seat.cashier()["player"]["credits"]
+            if top_up and before < game.min_buy_in:
+                self.db.save_chips(character.id, Chips.make_change(credits))
+                seat, before = sit_down(), credits
             try:
-                current = game.start(session, make_bets(rng, game, before))
+                reply = seat.start(table_key, make_bets(rng, game, before))
             except BetError:
-                self.assertEqual(session.wallet.total, before, "a refused bet moved credits")
+                self.assertEqual(seat.cashier()["player"]["credits"], before, "a refused bet moved credits")
+                self.assertEqual(self.open_stakes(character.id), 0, "a refused bet left a stake on record")
                 refused += 1
                 continue
             for _ in range(60):
-                if current.finished:
+                view = reply["round"]
+                if view["finished"]:
                     break
-                view = current.view()
-                settled = sum(s.returned for s in current.settlements)
-                self.assertEqual(session.wallet.total, before - current.staked + settled,
-                                 "wallet and stake out of step")
+                on_table, lost = ON_THE_TABLE[game.game_key](view)
+                self.assertEqual(self.open_stakes(character.id), on_table, "stake on record and table out of step")
+                self.assertEqual(reply["player"]["credits"], before - on_table - lost, "wallet and stake out of step")
                 self.assertTrue(view["actions"], "an unfinished round offered no moves")
                 self.assertNotIn("result", view)
-                current.act(rng.choice(view["actions"])["id"])
-            self.assertTrue(current.finished, "round never finished")
+                reply = seat.act(table_key, rng.choice(view["actions"])["id"])
+            self.assertTrue(view["finished"], "round never finished")
 
-            result = current.view()["result"]
-            self.assertEqual(session.wallet.total - before, result["net"], "payout does not match the result shown")
-            self.assertEqual(sum(s["amount"] for s in result["settlements"]), current.staked)
+            result = view["result"]
+            self.assertEqual(reply["player"]["credits"] - before, result["net"], "payout does not match the result shown")
+            self.assertEqual(self.open_stakes(character.id), 0, "a finished round left a stake on record")
             for settlement in result["settlements"]:
                 self.assertGreaterEqual(settlement["returned"], 0)
                 self.assertGreater(settlement["amount"], 0)
                 self.assertEqual(settlement["net"], settlement["returned"] - settlement["amount"])
-            self.assertEqual(session.wallet.total, self.db.load_chips(session.character.id).total)
-            with self.assertRaises(BetError):
-                current.act("hit")
+            self.assertEqual(reply["player"]["credits"], self.db.load_chips(character.id).total)
+            with self.assertRaises(NotNow):
+                seat.act(table_key, "hit")
             played += 1
             total_net += result["net"]
 
-        stats = self.db.get_stats(session.character.id).get(game.game_key)
+        stats = self.db.get_stats(character.id).get(game.game_key)
         if played:
             self.assertEqual(stats["wins"] + stats["losses"] + stats["pushes"], played)
             self.assertEqual(stats["net_credits"], total_net)

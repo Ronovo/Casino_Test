@@ -76,7 +76,12 @@ python -m unittest discover -s Tests -t .
 The tests need the requirements installed. Game rules are pure functions (`casino/rules`). Full rounds are played
 through each game's `start`/`act` interface with stacked decks (`Tests/test_games.py`), and thousands of random
 rounds check that no credit is ever created or lost (`Tests/test_soak.py`). The longest of those soak tests take
-about 100 seconds, so they only run with `CASINO_SOAK=1` set.
+about 100 seconds, so they only run with `CASINO_SOAK=1` set. What a refused bet and a failed request leave behind
+is tested at a character's seat (`Tests/test_seat.py`).
+
+The replies the browser client draws are kept in `Tests/fixtures`. `Tests/test_fixtures.py` plays set rounds through
+the API and fails when a file no longer matches what the server sends. `CASINO_FIXTURES=1` rewrites the files, and the
+client's tests, which read the same files, then show whether the client still draws the new replies.
 
 ### Coverage
 Python, after `pip install -r requirements-dev.txt` once:
@@ -108,27 +113,31 @@ main.py                 entry point: starts the web server
 casino/
   config.py             paths, difficulties, starting chips
   accounts.py           the shared accounts, plus the characters each one owns
-  cashier.py            chip exchange maths (break / color up)
+  cashier.py            chip exchange: what a rack can be traded for, and the trade (break / color up)
   engine/               shared engine used by every game
     chips.py            chip values, Chips type, change-making
     cards.py            Card and Shoe
-    bets.py             Bet, Outcome, stake validation, settle(): the one place winnings are paid
+    bets.py             Spot, Bet, Outcome, reading stakes, settle(): the one place winnings are paid
     wallet.py           a character's chip rack (saved on every change)
     game.py             Game and Round base classes + TableConfig
     session.py          database, character, wallet, randomness and achievements for one sitting
     db.py               SQLite schema, characters, stats, achievements, saved per-table state
-  rules/                pure rules per game (no input/output, no database)
+  rules/                pure rules per game (no input/output, no database), the racing season among them
   games/                games wired from rules + engine; registry in __init__.py
   web/
-    floor.py            every request a seated player can make, as plain functions returning JSON
-    server.py           Flask app: routing, logins, static files
-    static/             the browser client: index.html, css/, js/ (one module per game in js/games/)
+    seat.py             a character's seat: every request a seated player can make, one at a time
+    floor.py            the tables, and the seats of the characters playing at them
+    server.py           Flask app: the API's routes, logins, static files
+    static/             the browser client: index.html, css/ and js/. Each game has a stylesheet in css/games/
+                        and a module in js/games/; js/table.js is the table screen they are drawn in
 Data/
   Tables/*.json         one file per table (scenario)
   horses.json           the racing stable
   achievements.json     achievement definitions (edits reach existing saves)
   Money/chips.json      starting chips per difficulty
-Tests/                  Python tests; js/ holds the browser client's tests
+Tests/                  Python tests; js/ holds the browser client's tests, and fixtures/ the server replies
+                        that both sides are tested against
+GLOSSARY.md             what this project means by floor, seat, spot, stake, bet, rack and season
 coverage-index/         the coverage landing page, its stylesheets and the function-count tool, the same in any repo
                         (the ronovos-coverage-index repository, as a submodule)
 coverage-reports.json   this repo's entry for that page: the project name and its two reports
@@ -140,29 +149,41 @@ package.json            the browser client's test tools (Vitest, jsdom)
 
 ## Adding a Table (new scenario, no code)
 Copy a file in `Data/Tables`, change `key`, `title`, `order`, limits, `settings` and `paytable`.
-It appears on the casino floor the next time the server starts. What each game reads:
+It appears on the casino floor the next time the server starts. Each game reads the keys below. Every one of them
+has to be in the file and no others are accepted: the server refuses to start on a file with a missing or unknown
+key, and names the file and the key.
 
 | Game | `settings` | `paytable` |
 |---|---|---|
-| `blackjack` | `decks`, `dealer_stands_on`, `dealer_hits_soft_17`, `allow_double`, `double_after_split`, `allow_split`, `allow_surrender` | `win`, `natural` |
+| `blackjack` | `decks`, `dealer_stands_on`, `dealer_hits_soft_17`, `allow_double`, `double_after_split`, `allow_split`, `allow_surrender` | `win`, `natural`, `insurance` |
 | `poker` | none | `blind` and `trips` by hand name, `pairs` by rank (`2-9` for the low pairs) |
 | `baccarat` | `decks` | `player`, `banker`, `tie`, `dragon7`, `panda8` |
 | `gtn` | `difficulties`, each a `name` and `max_number` | `exact`, `close`, `high_low`, `even_odd`, `range`, `lucky_1`, `lucky_2` |
 | `roulette` | none | `straight`, `red_black`, `odd_even`, `low_high`, `dozen`, `column` |
-| `racing` | `season_length`, `margin`, `points`, `model`, `handicap` | none |
+| `racing` | `season_length`, `margin`, `points`, `model` (`spread`, `aptitude`, `weight_cost`), `handicap` (`window`, `hot_wins`, `penalty_lb`, `relief_lb`, `max_lb`) | none |
+
+A horse in `Data/horses.json` runs in one of three styles, the ones the client can draw: `front`, `stalker` or
+`closer`.
 
 ## Adding a Game
 1. Put the rules as pure functions in `casino/rules/<game>.py` and unit test them.
-2. In `casino/games/<game>.py`, subclass `Round` (what happens after the bets are down: `actions`, `perform`
-   and `table_view`) and `Game` (`rules_pages`, `paytable`, and `start`, which validates the bets with
-   `read_stake` and returns the round, built with the total stake). Take later bets with `take`, pay out with
-   `settle` and end the round with `finish`.
-   `Game` also has optional hooks: `layout` (fixed details the client needs to draw the betting area),
-   `betting_view` (details that change between rounds), `leave` (the player got up without betting) and
-   `min_buy_in` (the least a player needs to sit down).
-3. Register the class in `casino/games/__init__.py` and add a table JSON with `"game": "<game_key>"`.
+2. In `casino/games/<game>.py`, subclass `Game` and `Round`.
+   - `Game`: set `game_key` and `display_name`, and list the keys its table file must have in `setting_names` and
+     `payout_names`. Put a `Spot` in `self.spots`, by key, for every place on the felt that takes chips: its key,
+     its printed name, what it pays and how many chips it takes. Write `rules_pages`, `paytable` and `start`, which
+     reads the stakes with `self.read_stakes(data)` and returns the round, built with the total stake.
+   - `Round`: what happens after the bets are down, in `actions`, `perform` and `table_view`. Take later bets with
+     `take`, pay out with `settle` and end the round with `finish`. A bet or a move that is refused raises
+     `BetError` and must leave the chips and the round as they were.
+   - Optional hooks on `Game`: `layout` (the base class sends the spots; add anything else fixed that the client
+     draws, such as the lines printed on the felt), `betting_view` (details that change between rounds), `leave`
+     (the player got up without betting) and `min_buy_in` (the least a player needs to sit down).
+3. Add the class to `GAME_TYPES` in `casino/games/__init__.py` and add a table JSON with `"game": "<game_key>"`.
 4. Add `casino/web/static/js/games/<game>.js` exporting `render(ctx, mount)` and list it in `GAMES` in
-   `js/app.js`.
+   `js/table.js`.
+5. Add `casino/web/static/css/games/<game>.css` with the table's styles and its lobby tile (`.tile.game-<game_key>`
+   and `.emblem.<game_key>`), and link it in `index.html`.
+6. Add the game's replies to `Tests/test_fixtures.py`, and test its module in `Tests/js/games/` against them.
 
 ## API
 The browser client talks to the server in JSON under `/api/`. Every POST body must be sent as `application/json`.
@@ -175,10 +196,19 @@ The browser client talks to the server in JSON under `/api/`. Every POST body mu
 | `POST portfolio/link`, `POST portfolio/new` | After a first portfolio login: link an existing account, or make a new one |
 | `POST characters`, `POST characters/select` | Make a character, or sit down as one (`"id": null` stands up) |
 | `GET lobby`, `GET profile` | The tables, or the character's record and achievements |
-| `GET cashier`, `POST cashier` | The chip rack, or break chips and color up |
+| `GET cashier`, `POST cashier` | The chip rack and what it can be exchanged for, or break chips and color up |
 | `POST start-over` | Fresh starting chips for a character who can't afford any table |
 | `GET tables/<key>` | A table's rules, payouts, betting details and any round in progress |
 | `POST tables/<key>/start`, `POST tables/<key>/act`, `POST tables/<key>/leave` | Place bets, make a move, get up from the table |
+
+`start` takes `{"bets": {<spot>: <credits>}}`, with the spots the table's `layout` lists. Guess the Number adds
+a choice to each bet: `{"bets": {"difficulty": <name>, "bets": {<spot>: {"selection": ..., "amount": <credits>}}}}`.
+
+A request the casino refuses is answered with `{"error": <what to tell the player>}`: 400 for a bet, a move or an
+exchange that isn't allowed, 401 without a login, 404 for a table or a path that doesn't exist, 409 for a request
+that can't happen now (no character chosen, or a round already in progress) and 500 when the server itself fails.
+A failure ends that character's rounds in progress at every table, and their stakes are back in the rack with the
+next request.
 
 Logging in with a portfolio account goes through `GET /sso/login` and `POST /sso/callback`. The test coverage
 reports are under `GET /coverage/`.

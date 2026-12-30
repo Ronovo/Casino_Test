@@ -1,0 +1,148 @@
+{
+  "open": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 3,
+        "Purple": 1,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "options": {
+      "break": [
+        {
+          "color": "Red",
+          "count": 10,
+          "into": [
+            "White"
+          ]
+        },
+        {
+          "color": "Green",
+          "count": 5,
+          "into": [
+            "White",
+            "Red"
+          ]
+        },
+        {
+          "color": "Black",
+          "count": 3,
+          "into": [
+            "White",
+            "Red",
+            "Green"
+          ]
+        },
+        {
+          "color": "Purple",
+          "count": 1,
+          "into": [
+            "White",
+            "Red",
+            "Green",
+            "Black"
+          ]
+        }
+      ],
+      "color_up": [
+        {
+          "into": "Red",
+          "count": 5
+        },
+        {
+          "into": "Green",
+          "count": 3
+        },
+        {
+          "into": "Black",
+          "count": 2
+        },
+        {
+          "into": "Purple",
+          "count": 1
+        },
+        {
+          "into": "Orange",
+          "count": 1
+        }
+      ]
+    }
+  },
+  "exchanged": {
+    "player": {
+      "name": "Ronovo Ronove",
+      "difficulty": "Medium",
+      "credits": 1000,
+      "chips": {
+        "White": 25,
+        "Red": 10,
+        "Green": 5,
+        "Black": 8,
+        "Purple": 0,
+        "Orange": 0
+      },
+      "broke": false
+    },
+    "achievements": [],
+    "notices": [],
+    "options": {
+      "break": [
+        {
+          "color": "Red",
+          "count": 10,
+          "into": [
+            "White"
+          ]
+        },
+        {
+          "color": "Green",
+          "count": 5,
+          "into": [
+            "White",
+            "Red"
+          ]
+        },
+        {
+          "color": "Black",
+          "count": 8,
+          "into": [
+            "White",
+            "Red",
+            "Green"
+          ]
+        }
+      ],
+      "color_up": [
+        {
+          "into": "Red",
+          "count": 5
+        },
+        {
+          "into": "Green",
+          "count": 3
+        },
+        {
+          "into": "Black",
+          "count": 2
+        },
+        {
+          "into": "Purple",
+          "count": 2
+        },
+        {
+          "into": "Orange",
+          "count": 1
+        }
+      ]
+    }
+  }
+}

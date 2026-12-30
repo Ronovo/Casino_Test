@@ -1,7 +1,8 @@
 import random
 import unittest
 
-from casino.engine.bets import BetError, Outcome, format_ratio, payout, read_stake
+from casino.engine.bets import (BetError, Outcome, Spot, by_key, format_ratio, payout, ratio_in_words, read_stake,
+                                read_stakes)
 from casino.engine.cards import RANKS, SUITS, Card, Shoe, ShoeEmpty, parse_cards
 from casino.rules import baccarat, blackjack, gtn, poker, roulette
 
@@ -22,6 +23,7 @@ class BetMathTests(unittest.TestCase):
         self.assertEqual(format_ratio(1.5), "3:2")
         self.assertEqual(format_ratio(35), "35:1")
         self.assertEqual(format_ratio(50_000_000), "50,000,000:1")
+        self.assertEqual((ratio_in_words(1.5), ratio_in_words(2)), ("3 to 2", "2 to 1"))
 
 
 class ReadStakeTests(unittest.TestCase):
@@ -36,20 +38,42 @@ class ReadStakeTests(unittest.TestCase):
         with self.assertRaisesRegex(BetError, "maximum stake is 100 cr"):
             read_stake(101, "Bet", 5, 100)
 
-    def test_optional_stakes_may_be_missing_or_zero(self):
-        self.assertEqual(read_stake(None, "Trips", optional=True), 0)
-        self.assertEqual(read_stake(0, "Trips", optional=True), 0)
-        with self.assertRaises(BetError):
-            read_stake(0, "Bet")
-
     def test_rejects_anything_that_is_not_a_positive_whole_number(self):
-        for bad in (-5, 2.5, 10.0, "10", True, None, [10], {"amount": 10}, float("nan"), float("inf")):
+        for bad in (0, -5, 2.5, 10.0, "10", True, None, [10], {"amount": 10}, float("nan"), float("inf")):
             with self.subTest(value=bad), self.assertRaises(BetError):
                 read_stake(bad, "Bet", 1, 100)
-            with self.subTest(value=bad, optional=True):
-                if bad is not None:
-                    with self.assertRaises(BetError):
-                        read_stake(bad, "Bet", 1, 100, optional=True)
+
+
+class ReadStakesTests(unittest.TestCase):
+    SPOTS = by_key((Spot("ante", "Ante", 1, minimum=5, takes=2, holds=1), Spot("blind", "Blind", placed=False),
+                    Spot("trips", "Trips")))
+
+    def test_reads_the_stake_on_each_spot_and_leaves_out_the_empty_ones(self):
+        self.assertEqual(read_stakes({"ante": 10, "trips": 0}, self.SPOTS, 100), {"ante": 10})
+        self.assertEqual(read_stakes({"ante": 10, "trips": None}, self.SPOTS, 100), {"ante": 10})
+        self.assertEqual(read_stakes({"trips": 1, "ante": 100}, self.SPOTS, 100), {"trips": 1, "ante": 100})
+
+    def test_refuses_what_the_table_does_not_take(self):
+        not_whole = "Trips: the stake must be a whole number of credits."
+        for stakes, message in (({}, "Place at least one bet first."), ({"ante": 0}, "Place at least one bet first."),
+                                ({"ante": 10, "pairs": 5}, "That bet isn't on the table."),
+                                ({"ante": 10, "blind": 10}, "That bet isn't on the table."),
+                                ({"ante": 4}, "Ante: the minimum stake is 5 cr."),
+                                ({"trips": 101}, "Trips: the maximum stake is 100 cr."),
+                                ({"trips": "5"}, not_whole), ({"ante": 10, "trips": False}, not_whole),
+                                ({"ante": 10, "trips": 0.0}, not_whole)):
+            with self.subTest(stakes=stakes), self.assertRaisesRegex(BetError, f"^{message}$"):
+                read_stakes(stakes, self.SPOTS, 100)
+
+    def test_a_spot_is_sent_with_what_it_pays_takes_and_holds(self):
+        self.assertEqual(self.SPOTS["ante"].view(), {"key": "ante", "name": "Ante", "pays": "1:1", "takes": 2,
+                                                     "holds": 1, "placed": True})
+        self.assertEqual(self.SPOTS["blind"].view(), {"key": "blind", "name": "Blind", "pays": None, "takes": 1,
+                                                      "holds": 0, "placed": False})
+
+    def test_a_stake_on_a_spot_is_a_bet_under_the_spots_name(self):
+        bet = self.SPOTS["trips"].bet(25)
+        self.assertEqual((bet.label, bet.amount), ("Trips", 25))
 
 
 class CardTests(unittest.TestCase):
@@ -79,11 +103,11 @@ class BlackjackRuleTests(unittest.TestCase):
         self.assertTrue(blackjack.is_bust(cards("KS", "QD", "2H")))
 
     def test_dealer_draws_to_17(self):
-        self.assertTrue(blackjack.dealer_should_hit(cards("10S", "6H")))
-        self.assertFalse(blackjack.dealer_should_hit(cards("10S", "7H")))
-        self.assertFalse(blackjack.dealer_should_hit(cards("AS", "6H")))
-        self.assertTrue(blackjack.dealer_should_hit(cards("AS", "6H"), hit_soft_17=True))
-        self.assertFalse(blackjack.dealer_should_hit(cards("10S", "7H"), hit_soft_17=True))
+        self.assertTrue(blackjack.dealer_should_hit(cards("10S", "6H"), 17, False))
+        self.assertFalse(blackjack.dealer_should_hit(cards("10S", "7H"), 17, False))
+        self.assertFalse(blackjack.dealer_should_hit(cards("AS", "6H"), 17, False))
+        self.assertTrue(blackjack.dealer_should_hit(cards("AS", "6H"), 17, True))
+        self.assertFalse(blackjack.dealer_should_hit(cards("10S", "7H"), 17, True))
 
     def test_compare_and_split(self):
         self.assertIs(blackjack.compare(cards("10S", "9H"), cards("10D", "8C")), Outcome.WIN)
@@ -152,6 +176,60 @@ class PokerRuleTests(unittest.TestCase):
         self.assertEqual(poker.pairs_bonus_key(cards("AH", "AD")), "A")
         self.assertEqual(poker.pairs_bonus_key(cards("7H", "7D")), "2-9")
         self.assertIsNone(poker.pairs_bonus_key(cards("7H", "8D")))
+        self.assertEqual({poker.pairs_bonus_key(cards(f"{rank}H", f"{rank}D")) for rank in RANKS},
+                         set(poker.PAIRS_BONUS_KEYS))
+
+
+class ShowdownTests(unittest.TestCase):
+    PAY = {"blind": {"Straight": 1, "Flush": 1.5}, "trips": {"Three of a Kind": 3, "Flush": 6},
+           "pairs": {"A": 25, "2-9": 3}}
+    WIN, LOSE, PUSH = (Outcome.WIN, 1), (Outcome.LOSE, 1), (Outcome.PUSH, 1)
+    PAIR = ("9S", "9C", "4D", "7H", "2C")
+    ACE_HIGH = ("AS", "JC", "4D", "7H", "9C")
+    KING_HIGH = ("KS", "JC", "4D", "7H", "9C")
+    FLUSH = ("AS", "JS", "4S", "7S", "9S")
+    TRIPS = ("9S", "9C", "9D", "7H", "2C")
+
+    def showdown(self, player, dealer, hole=("7H", "8D"), folded=False):
+        return poker.showdown(poker.best_hand(cards(*player)), poker.best_hand(cards(*dealer)), cards(*hole), folded,
+                              self.PAY)
+
+    def test_a_win_pays_ante_and_play_and_the_blind_only_from_a_straight_up(self):
+        result = self.showdown(self.TRIPS, self.PAIR)
+        self.assertEqual((result.verdict, result.dealer_qualifies), ("win", True))
+        self.assertEqual(result.bets, {"ante": self.WIN, "play": self.WIN, "blind": self.PUSH,
+                                       "trips": (Outcome.WIN, 3), "pairs": self.LOSE})
+        self.assertEqual(self.showdown(self.FLUSH, self.PAIR).bets["blind"], (Outcome.WIN, 1.5))
+        self.assertEqual(self.showdown(self.FLUSH, self.PAIR).bets["trips"], (Outcome.WIN, 6))
+
+    def test_the_ante_pushes_against_a_dealer_who_does_not_qualify(self):
+        won = self.showdown(self.ACE_HIGH, self.KING_HIGH)
+        self.assertEqual((won.verdict, won.dealer_qualifies), ("win", False))
+        self.assertEqual([won.bets[key] for key in ("ante", "play", "blind")], [self.PUSH, self.WIN, self.PUSH])
+        lost = self.showdown(self.KING_HIGH, self.ACE_HIGH)
+        self.assertEqual((lost.verdict, lost.dealer_qualifies), ("lose", False))
+        self.assertEqual([lost.bets[key] for key in ("ante", "play", "blind")], [self.PUSH, self.LOSE, self.LOSE])
+
+    def test_a_loss_to_a_qualifying_dealer_takes_all_three(self):
+        result = self.showdown(self.PAIR, self.TRIPS)
+        self.assertEqual([result.bets[key] for key in ("ante", "play", "blind")], [self.LOSE] * 3)
+
+    def test_a_tie_pushes_all_three(self):
+        result = self.showdown(self.PAIR, self.PAIR)
+        self.assertEqual(result.verdict, "tie")
+        self.assertEqual([result.bets[key] for key in ("ante", "play", "blind")], [self.PUSH] * 3)
+
+    def test_a_fold_loses_ante_and_blind_and_has_no_play_bet_but_side_bets_still_stand(self):
+        result = self.showdown(self.TRIPS, self.PAIR, hole=("AH", "AD"), folded=True)
+        self.assertEqual(result.verdict, "fold")
+        self.assertEqual(result.bets, {"ante": self.LOSE, "blind": self.LOSE, "trips": (Outcome.WIN, 3),
+                                       "pairs": (Outcome.WIN, 25)})
+
+    def test_pairs_bonus_pays_by_the_starting_pair_and_only_the_pairs_the_table_lists(self):
+        self.assertEqual(self.showdown(self.PAIR, self.TRIPS, hole=("7H", "7D")).bets["pairs"], (Outcome.WIN, 3))
+        self.assertEqual(self.showdown(self.PAIR, self.TRIPS, hole=("KH", "KD")).bets["pairs"], self.LOSE)
+        self.assertEqual(self.showdown(self.PAIR, self.TRIPS, hole=("KH", "QD")).bets["pairs"], self.LOSE)
+        self.assertEqual(self.showdown(self.PAIR, self.TRIPS).bets["trips"], self.LOSE)
 
 
 class BaccaratRuleTests(unittest.TestCase):
@@ -187,6 +265,19 @@ class BaccaratRuleTests(unittest.TestCase):
         deck = iter(cards("2S", "KD", "3H", "7C", "3C"))
         coup = baccarat.play_coup(lambda: next(deck))
         self.assertTrue(coup.panda8)
+
+    def outcomes(self, *dealt):
+        deck = iter(cards(*dealt))
+        coup = baccarat.play_coup(lambda: next(deck))
+        return [baccarat.bet_outcome(bet, coup).value for bet in ("player", "banker", "tie", "dragon7", "panda8")]
+
+    def test_bet_outcomes(self):
+        self.assertEqual(self.outcomes("9S", "2H", "KH", "3D"), ["win", "lose", "lose", "lose", "lose"])
+        self.assertEqual(self.outcomes("2S", "9D", "3H", "KC"), ["lose", "win", "lose", "lose", "lose"])
+        self.assertEqual(self.outcomes("9S", "9H", "KH", "KD"), ["push", "push", "win", "lose", "lose"])
+        # EZ rule: the Banker's three-card 7 pays the Dragon 7 and pushes Banker bets.
+        self.assertEqual(self.outcomes("2S", "2D", "3H", "2H", "5C", "3S"), ["lose", "push", "lose", "win", "lose"])
+        self.assertEqual(self.outcomes("2S", "KD", "3H", "7C", "3C"), ["win", "lose", "lose", "lose", "win"])
 
 
 class GuessTheNumberRuleTests(unittest.TestCase):

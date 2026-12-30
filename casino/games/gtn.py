@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from typing import Any, Mapping
 
-from casino.engine.bets import Bet, BetError, Outcome, format_ratio, is_whole, read_stake, settle
+from casino.engine.bets import Bet, BetError, Outcome, Spot, by_key, format_ratio, is_whole, settle
 from casino.engine.game import Game, Round, TableConfig, pay_section
 from casino.engine.session import Session
 from casino.rules import gtn as rules
@@ -40,7 +40,6 @@ class GuessRound(Round):
     def __init__(self, game: "GuessTheNumberGame", session: Session, difficulty: Difficulty, bets: dict[str, Bet]):
         super().__init__(game, session, sum(bet.amount for bet in bets.values()))
         self.difficulty = difficulty
-        self.bets = bets
         self.number = session.rng.randint(1, difficulty.max_number)
         settlements, notes = [], []
         for kind, bet in bets.items():
@@ -65,10 +64,13 @@ class GuessRound(Round):
 class GuessTheNumberGame(Game):
     game_key = "gtn"
     display_name = "Guess the Number"
+    setting_names = ("difficulties",)
+    payout_names = ("exact", "close", "high_low", "even_odd", "range", "lucky_1", "lucky_2")
 
     def __init__(self, table: TableConfig):
         super().__init__(table)
-        self.difficulties = [Difficulty(item["name"], item["max_number"]) for item in self.setting("difficulties", [])]
+        self.difficulties = [Difficulty(item["name"], item["max_number"]) for item in table.settings["difficulties"]]
+        self.spots = by_key(Spot(key, name, minimum=table.min_bet) for key, name in BET_NAMES.items())
 
     def _ratios(self, difficulty: Difficulty) -> dict[str, str]:
         pay = self.table.paytable
@@ -111,7 +113,8 @@ class GuessTheNumberGame(Game):
         return sections
 
     def layout(self) -> dict[str, Any]:
-        return {"difficulties": [{"name": d.name, "max_number": d.max_number, "scale": d.scale, "half": d.half,
+        return {**super().layout(),
+                "difficulties": [{"name": d.name, "max_number": d.max_number, "scale": d.scale, "half": d.half,
                                   "range_size": d.range_size, "digits": d.digits, "ratios": self._ratios(d)}
                                  for d in self.difficulties]}
 
@@ -120,13 +123,9 @@ class GuessTheNumberGame(Game):
         if difficulty is None:
             raise BetError("Pick a difficulty first.")
         raw_bets = data.get("bets")
-        if not isinstance(raw_bets, Mapping) or not raw_bets:
+        if not isinstance(raw_bets, Mapping) or not all(isinstance(item, Mapping) for item in raw_bets.values()):
             raise BetError("Place at least one bet first.")
-        bets = {}
-        for kind, item in raw_bets.items():
-            if kind not in BET_NAMES or not isinstance(item, Mapping):
-                raise BetError("That bet isn't on offer.")
-            selection = read_selection(kind, item.get("selection"), difficulty)
-            amount = read_stake(item.get("amount"), BET_NAMES[kind], self.table.min_bet, self.table.max_bet)
-            bets[kind] = Bet(BET_NAMES[kind], amount, selection)
+        stakes = self.read_stakes({kind: item.get("amount") for kind, item in raw_bets.items()})
+        bets = {kind: Bet(BET_NAMES[kind], amount, read_selection(kind, raw_bets[kind].get("selection"), difficulty))
+                for kind, amount in stakes.items()}
         return GuessRound(self, session, difficulty, bets)

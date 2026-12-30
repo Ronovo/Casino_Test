@@ -9,7 +9,6 @@ const GATE_PX = 46;
 // Share of the distance covered at a given share of a horse's own running time: below 1 leads early, above 1 closes late.
 const STYLE_CURVE = { front: 0.82, stalker: 1, closer: 1.22 };
 const STYLE_NAMES = { front: 'Front-runner', stalker: 'Stalker', closer: 'Closer' };
-const KINDS = ['win', 'place', 'show'];
 const CARD_TABS = { card: 'Race card', standings: 'Standings' };
 const RESULT_TABS = { results: 'Results', standings: 'Standings' };
 
@@ -50,34 +49,25 @@ function standingsEl(ctx, standings, raced) {
 }
 
 function raceCardEl(ctx, slip) {
-  const { runners } = ctx.betting;
-  const priceCell = (runner, kind) => {
-    const price = runner.odds[kind];
-    const key = `${runner.key}|${kind}`;
-    const amount = slip.get(key);
+  const { bets } = ctx.table.layout;
+  const priceCell = (spot) => {
+    const amount = slip.get(spot.key);
     return h('td', null, h('button', {
-      class: `price ${amount ? 'on' : ''}`, disabled: !price,
-      title: price ? SLIP_HINT : 'No price: too likely to be worth a bet',
-      ...slipHandlers(slip, key),
-    }, price || '-', amount ? h('span', { class: 'marker' }, amount) : null));
+      class: `price ${amount ? 'on' : ''}`, disabled: !spot.placed,
+      title: spot.placed ? SLIP_HINT : 'No price: too likely to be worth a bet',
+      ...slipHandlers(slip, spot.key),
+    }, spot.pays || '-', amount ? h('span', { class: 'marker' }, amount) : null));
   };
   return h('div', { class: 'tote' }, h('table', { class: 'data race-card' },
-    h('thead', null, h('tr', null, ['', 'Horse', 'Style', 'Handicap', 'Last five', 'Win', 'Place', 'Show']
+    h('thead', null, h('tr', null, ['', 'Horse', 'Style', 'Handicap', 'Last five', ...bets.map((bet) => bet.name)]
       .map((title) => h('th', null, title)))),
-    h('tbody', null, runners.map((runner, index) => h('tr', null,
+    h('tbody', null, ctx.betting.runners.map((runner, index) => h('tr', null,
       h('td', null, swatch(runner, index + 1)),
       h('td', null, h('strong', null, runner.name)),
       h('td', { class: 'muted' }, STYLE_NAMES[runner.style]),
       h('td', { class: runner.weight ? 'lose' : 'muted' }, weightText(runner.weight)),
       h('td', { class: 'muted' }, formText(runner.recent)),
-      KINDS.map((kind) => priceCell(runner, kind)))))));
-}
-
-function toBets(stakes) {
-  return Object.entries(stakes).map(([key, amount]) => {
-    const [horse, kind] = key.split('|');
-    return { horse, kind, amount };
-  });
+      bets.map((bet) => priceCell(runner.spots[bet.key])))))));
 }
 
 function screenTimes(runners) {
@@ -100,20 +90,24 @@ function trackEl(ctx, round) {
       const share = Math.min(elapsed / times[index], 1.04);
       const covered = share <= 1 ? share ** STYLE_CURVE[runner.style] : share;
       horses[index].style.left = `calc(${GATE_PX}px + ${(covered * FINISH_AT).toFixed(4)} * (100% - ${GATE_PX}px))`;
-      if (share >= 1) horses[index].classList.add('home');
+      if (share >= 1) {
+        horses[index].classList.add('home');
+      }
     });
   };
 
-  if (ctx.local.shown) {
+  if (ctx.drawn.shown) {
     place(last * 1.04);
   } else {
-    ctx.local.shown = true;
+    ctx.drawn.shown = true;
     place(0);
     const began = performance.now();
     const tick = (now) => {
       const elapsed = now - began;
       place(elapsed);
-      if (elapsed < last * 1.04) requestAnimationFrame(tick);
+      if (elapsed < last * 1.04) {
+        requestAnimationFrame(tick);
+      }
     };
     requestAnimationFrame(tick);
   }
@@ -125,22 +119,17 @@ export function render(ctx, mount) {
   const felt = h('div', { class: 'felt turf' });
 
   if (!round) {
-    const slip = betSlip(ctx);
-    // Stakes left over from the last race may point at prices the new card no longer offers.
-    for (const key of Object.keys(slip.stakes)) {
-      const [horse, kind] = key.split('|');
-      if (!betting.runners.find((runner) => runner.key === horse)?.odds[kind]) delete slip.stakes[key];
-    }
-    const tab = ctx.local.tab || 'card';
+    const slip = betSlip(ctx, betting.runners.flatMap((runner) => Object.values(runner.spots)));
+    const tab = ctx.visit.tab || 'card';
     add(mount,
-      betBar(ctx, slip, { label: 'Run the race', onDeal: () => ctx.start({ bets: toBets(slip.stakes) }) }),
+      betBar(ctx, slip, { label: 'Run the race', onDeal: () => ctx.start({ ...slip.stakes }) }),
       felt,
       h('p', { class: 'hint' }, 'Pick a chip, then click any price to bet on it. Bet on as many horses as you like. Right-click takes a chip back.'));
     add(felt,
       h('div', { class: 'felt-legend' }, `Season ${betting.season} · Race ${betting.race} of ${ctx.table.layout.season_length} · ${conditionsText(betting.conditions)}`),
       betting.champion && h('div', { class: 'champion' }, `🏆 Reigning champion: ${betting.champion}`),
       tabsEl(CARD_TABS, tab, (picked) => {
-        ctx.local.tab = picked;
+        ctx.visit.tab = picked;
         ctx.rerender();
       }),
       tab === 'card' ? raceCardEl(ctx, slip) : standingsEl(ctx, betting.standings, betting.race - 1));
@@ -148,8 +137,10 @@ export function render(ctx, mount) {
   }
 
   // A race that is just starting takes the whole screen; one being drawn again is already over.
-  const replay = ctx.local.shown;
-  if (!replay) window.scrollTo(0, 0);
+  const replay = ctx.drawn.shown;
+  if (!replay) {
+    window.scrollTo(0, 0);
+  }
   const track = trackEl(ctx, round);
   const reveal = replay ? 0 : track.until + 500;
   add(mount, felt);
@@ -159,7 +150,7 @@ export function render(ctx, mount) {
 
   const views = {
     results: resultPanel(ctx, round, { again: 'Same bets, next race' }),
-    standings: standingsEl(ctx, round.standings, round.season_over ? ctx.table.layout.season_length : round.race.number),
+    standings: standingsEl(ctx, round.standings, round.race.number),
   };
   const overlay = h('div', { class: 'overlay' });
   let tab = 'results';
